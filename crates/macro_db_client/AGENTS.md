@@ -55,6 +55,8 @@ only canonical lowercase `macro|` ids in `COLLATE "C"` keys. Inbox rows cascade
 with their `email_links` row; `user_id` and `list_key` on them repeat the link's
 owner and provider on purpose, so reads never join `email_links`. List rows have no
 foreign key: the contacts worker removes them on account deletion.
+Per-list paging uses partial indexes for the literal list key, including
+`contact_inbox_members_imap_idx` for IMAP member pages.
 
 `agent_runtime_update` stores leased dev operator requests for one
 Firecracker teammate. Unfinished rows hold the computer and keep the
@@ -283,6 +285,42 @@ its membership, mailbox and thread foreign keys cascade deletion. The CRM domain
 owns writes and owner-only listing; `crm_email_thread_excluded` is the independent
 veto used by the shared eligibility function and mirrored in set-based ingestion
 and the inline Team reader, including selected contribution.
+
+
+IMAP mailboxes add one set of migrations, applied in order: the
+`IMAP` provider value (its own file, so later files can use it), the engine's
+tables (`imap_accounts`, `imap_account_owners`, `imap_state_entries`,
+`imap_idle_hosts`, `imap_verifications`, `imap_verification_limits`, the
+`imap_current_links` view), the mailbox schema, a separate validation of the
+widened `contact_inbox_members` list-key check, and one `-- no-transaction` file
+per index on an existing table. The schema and engine migrations also back
+`imap_engine`'s own test schema, which includes the engine file directly.
+
+- Mailbox work rows (`email_sync_streams`, `email_message_reconciliation`,
+  `email_mailbox_drafts`, `email_mailbox_commands`) copy their link's immutable
+  provider through the `email_set_mailbox_work_provider` triggers, so older
+  binaries' inserts are routed too. Streams and reconciliation default to
+  `OUTLOOK` without a rewrite; drafts and commands written before routing keep a
+  NULL provider; the same claim indexes serve them through a `provider IS NULL`
+  lookup. Keep those lanes until a one-off backfill has emptied them; don't add a blocking
+  rollout backfill, composite provider keys or cascading provider updates.
+- `parked_at` and `blocked_until` are local parking metadata. The re-arm
+  triggers clear them on any real business change (including schedule edits),
+  without moving a retry deadline or a lease; acquisition still checks the
+  current parent.
+- Command targets carry `parent_*` index facts maintained by triggers; claiming
+  or confirming a command must not rewrite its targets.
+- IMAP-only link state lives in `email_imap_link_state`, keyed by the link:
+  `mailbox_issue` and `mailbox_retry_at` (sync health, separate from
+  `needs_reauth`) and the newest applied host-notification revision with its
+  generations. A link without a row has no issue and has applied no
+  notification. Don't add provider-specific columns to `email_links`.
+- `imap_state_entries` location rows require a 32-byte `fingerprint`; the engine
+  owns canonical hashing and must supply the digest on every location write.
+- Keep `email_mailbox_work_quarantine` free of message content and provider
+  responses.
+- If a concurrent index build is interrupted, drop its INVALID index before
+  retrying: the files use `IF NOT EXISTS`, which would otherwise skip it.
 
 `import_entity_notion_review_sources_idx` bounds review dependency reconciliation
 by `(review_id, user_id)` for staged Notion data sources. Keep those literal
