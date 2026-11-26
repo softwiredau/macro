@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE\n                email_imap_link_state\n            SET\n                mailbox_issue = NULL,\n                mailbox_retry_at = NULL\n            WHERE\n                link_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ccae4f45f333eefda8682c1bf1c7e9aa69d0ae19f8b7c2b0ea3c01371c8262e1"
+}
