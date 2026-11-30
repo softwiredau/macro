@@ -1,5 +1,5 @@
 //! Agent vault use cases. Every agent call runs under one 30-second deadline and
-//! admits in a fixed order: flags, directory, wake, provider presence, then the
+//! admits in a fixed order: flags, directory, wake, then the
 //! catalog, policy, kind and selector checks and provider I/O. Authority is
 //! rechecked after the provider reads of disclosure, verification codes and an
 //! update's own read; writes are authorized when staged and are not retroactive.
@@ -51,7 +51,7 @@ pub struct AgentVaultService {
     pub agents: Arc<dyn AgentRepository>,
     /// Authoritative agent account facts.
     pub directory: Arc<dyn AgentDirectory>,
-    /// Agent rollout and provider presence.
+    /// Agent rollout.
     pub availability: Arc<dyn AgentAvailability>,
     /// Delivery of committed request events.
     pub events: Arc<dyn AccessEventSink>,
@@ -131,8 +131,8 @@ impl AgentVaultService {
             .unwrap_or(Err(AgentError::Unavailable))
     }
 
-    /// Flags, directory, wake and provider presence, in that order, before
-    /// any catalog read or side effect.
+    /// Flags, directory and wake, in that order, before any catalog read or
+    /// side effect.
     #[tracing::instrument(skip_all, err, name = "passwords.agent.admit", fields(team_id = %call.team.0, wake.id = tracing::field::Empty))]
     async fn admit(&self, call: &AgentCall) -> Result<AdmittedAgent, AgentError> {
         if !self.availability.agent_vault_enabled(&call.key_user).await {
@@ -141,9 +141,6 @@ impl AgentVaultService {
         self.directory_admits(&call.key_user, call.team).await?;
         let wake = self.wake(call.wake.as_deref())?;
         tracing::Span::current().record("wake.id", tracing::field::display(wake.0));
-        if !self.availability.provider_configured() {
-            return Err(AgentError::Unavailable);
-        }
         Ok(AdmittedAgent {
             agent_user_id: call.key_user.clone(),
             team: call.team,

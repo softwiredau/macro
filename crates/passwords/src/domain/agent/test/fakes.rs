@@ -47,7 +47,6 @@ impl AgentDirectory for FakeDirectory {
 /// Rollout fake with explicit switches and an evaluation counter.
 pub struct FakeAgentAvailability {
     pub enabled: AtomicBool,
-    pub configured: AtomicBool,
     pub calls: AtomicUsize,
 }
 #[async_trait]
@@ -55,9 +54,6 @@ impl AgentAvailability for FakeAgentAvailability {
     async fn agent_vault_enabled(&self, _: &MacroUserIdStr<'_>) -> bool {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.enabled.load(Ordering::SeqCst)
-    }
-    fn provider_configured(&self) -> bool {
-        self.configured.load(Ordering::SeqCst)
     }
 }
 

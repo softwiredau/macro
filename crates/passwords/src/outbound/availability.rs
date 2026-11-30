@@ -16,8 +16,6 @@ pub const AGENT_VAULT_FLAG: &str = "enable-agent-vault";
 pub struct PasswordAvailability<F> {
     /// Shared evaluator; load failures deny vault access.
     pub flags: F,
-    /// True only when the complete explicit provider configuration is present.
-    pub provider_configured: bool,
 }
 #[async_trait]
 impl<F: FeatureFlags> Availability for PasswordAvailability<F> {
@@ -30,12 +28,6 @@ impl<F: FeatureFlags> Availability for PasswordAvailability<F> {
             .map_err(|_| Error::Unavailable)?;
         if !flags.is_enabled(PASSWORDS_FLAG) {
             return Err(Error::NotFound);
-        }
-        self.require_provider()
-    }
-    fn require_provider(&self) -> Result<(), Error> {
-        if !self.provider_configured {
-            return Err(Error::Unavailable);
         }
         Ok(())
     }
@@ -55,9 +47,6 @@ impl<F: FeatureFlags> AgentAvailability for PasswordAvailability<F> {
             .load(user)
             .await
             .is_ok_and(|flags| agent_vault(&flags))
-    }
-    fn provider_configured(&self) -> bool {
-        self.provider_configured
     }
 }
 
