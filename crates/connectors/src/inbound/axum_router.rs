@@ -12,7 +12,7 @@ use crate::inbound::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
     ConnectorResponse, Importable, InvalidKey, UpdateConnectorRequest,
 };
-use crate::inbound::{ConnectOutcome, ConnectorHook, ResultHook, fire, report};
+use crate::inbound::{ConnectorHook, ResultHook, finish_recorded, fire};
 use axum::{
     Json, Router,
     extract::{FromRef, Path, Query, State},
@@ -105,7 +105,7 @@ where
     }
 
     /// Tell `hook` how each connect finished here: a completed app is
-    /// connected.
+    /// connected when it is usable, else failed.
     pub fn with_result_hook(mut self, hook: ResultHook) -> Self {
         self.on_result = Some(hook);
         self
@@ -358,8 +358,9 @@ where
 )]
 /// Record the connection the user just finished making, once the connect
 /// page or dialog is done. Answers 404 until it exists. A recorded app is
-/// reported to the result hook as connected; a server added by URL finishes
-/// on its OAuth callback, and this answers it as it stands.
+/// reported to the result hook as connected when it is usable, else as
+/// failed; a server added by URL finishes on its OAuth callback, and this
+/// answers it as it stands.
 #[tracing::instrument(skip_all, err)]
 pub async fn complete_connect<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
@@ -376,14 +377,11 @@ where
     let connector = match &key {
         ConnectorKey::App(app) => {
             let connector = state.connectors.complete_connect(user, app).await?;
-            let keys = std::slice::from_ref(connector.key());
-            fire(state.on_connected.as_ref(), user, keys).await;
-            report(
+            finish_recorded(
+                state.on_connected.as_ref(),
                 state.on_result.as_ref(),
                 user,
-                keys,
-                ConnectOutcome::Connected,
-                None,
+                &connector,
             )
             .await;
             connector
