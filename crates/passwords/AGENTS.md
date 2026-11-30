@@ -53,10 +53,10 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
 
 - Human admission evaluates `enable-passwords-v1` only for the authenticated user.
   Missing, disabled or failed evaluations deny requests; no service identity is evaluated.
-  Local composition explicitly enables the user flag. Provider configuration remains required.
+  Local composition explicitly enables the user flag.
 - Cleanup, reconciliation and trusted internal team purge never evaluate flags.
-  Empty maintenance passes need no provider configuration; retained erasure work checks
-  provider readiness and keeps its journals on failure.
+  Empty maintenance passes do no provider work; retained erasure work keeps its
+  journals on failure.
 - Require session origin and authoritative `User.isAgent=false`; session-shaped
   agent accounts never gain access through direct or team grants.
 - Keep `Record.user_id` as immutable creator. New items get a team Edit grant
@@ -156,8 +156,7 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   both `enable-passwords-v1` and `enable-agent-vault` in the agent's own per-user
   snapshot, never its owner's (off, missing or failed → `404`), then
   `AgentDirectory` (`403 invalid_agent`), wake (`400 invalid_session_attribution`),
-  provider configuration presence (`503`), and only then catalog, policy, kind and
-  provider I/O. Authority is rechecked after provider reads (disclosure, codes and an
+  and only then catalog, policy, kind and provider I/O. Authority is rechecked after provider reads (disclosure, codes and an
   update's own read); writes are authorized when staged and are not retroactive. Body
   errors surface only after admission.
 - Composition wires `NoAgents`, which admits nobody, until the agent platform
@@ -244,9 +243,9 @@ those tags and a code-mode catalog entry.
   before skipping RPC. Any retained item, intent, enrollment or tombstone requires
   guarded internal team purge. Recheck empty under the existing team lease and
   retain its opaque guard through team deletion; release before RPC if data appears.
-  Missing provider configuration or failed purge blocks ordinary cleanup effects.
+  A failed purge blocks ordinary cleanup effects.
 - Retain bounded explicit item-delete retries and TOTP cleanup journals; jobs
-  discover retained work independently of user flags and require provider readiness before erasure.
+  discover retained work independently of user flags.
 - Namespace cleanup uses parent JWT mount `macro-lifecycle`, per-team role
   `team-<team-id>` and exact namespace read/delete policy. Require GET 404 to
   acknowledge asynchronous erasure; never use runtime bootstrap credentials.

@@ -5,10 +5,11 @@ to enable; creating a Macro team does not create its namespace. Runs are
 idempotent: a repeat run keeps existing values and versions and reapplies the
 mounts, policies, and roles.
 
-Once per environment, the document storage service's dev Doppler config
-(`cloud-storage-service/dev`) must hold `OPENBAO_ADDRESS`,
-`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_KMS_KEY_ID`, set together because
-the service refuses a partial set. `PASSWORDS_JWT_KMS_KEY_ID` is the ARN of the
+Once per environment, the document storage service's Doppler config
+(`cloud-storage-service/dev`, and `prd` for production) must hold
+`PASSWORDS_JWT_ISSUER` and `PASSWORDS_JWT_KMS_KEY_ID`; the service does not
+start without them. The vault address is not in Doppler: it is the typed
+`OpenBaoServiceUrl` in `macro_service_urls`. `PASSWORDS_JWT_KMS_KEY_ID` is the ARN of the
 asymmetric KMS key the service signs ES256 JWTs with: the
 `passwordsJwtKmsKeyArn` output of the openbao stack. It is not a secret, and no
 private key exists outside KMS. The roles trust that key's public half, which
