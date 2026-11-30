@@ -12,7 +12,7 @@ use crate::inbound::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
     ConnectorResponse, Importable, InvalidKey, UpdateConnectorRequest,
 };
-use crate::inbound::{ConnectorHook, fire};
+use crate::inbound::{ConnectOutcome, ConnectorHook, ResultHook, fire, report};
 use axum::{
     Json, Router,
     extract::{FromRef, Path, Query, State},
@@ -37,6 +37,7 @@ pub struct ConnectorsRouterState<S, C, Auth> {
     importable: Arc<Importable>,
     on_connected: Option<ConnectorHook>,
     on_removed: Option<ConnectorHook>,
+    on_result: Option<ResultHook>,
 }
 
 impl<S, C, Auth> Clone for ConnectorsRouterState<S, C, Auth> {
@@ -48,6 +49,7 @@ impl<S, C, Auth> Clone for ConnectorsRouterState<S, C, Auth> {
             importable: self.importable.clone(),
             on_connected: self.on_connected.clone(),
             on_removed: self.on_removed.clone(),
+            on_result: self.on_result.clone(),
         }
     }
 }
@@ -78,6 +80,7 @@ where
             importable: Arc::new(Importable::new()),
             on_connected: None,
             on_removed: None,
+            on_result: None,
         }
     }
 
@@ -98,6 +101,13 @@ where
     /// Run `hook` when a user removes a connection.
     pub fn with_removed_hook(mut self, hook: ConnectorHook) -> Self {
         self.on_removed = Some(hook);
+        self
+    }
+
+    /// Tell `hook` how each connect finished here: a completed app is
+    /// connected.
+    pub fn with_result_hook(mut self, hook: ResultHook) -> Self {
+        self.on_result = Some(hook);
         self
     }
 }
@@ -347,9 +357,9 @@ where
     )
 )]
 /// Record the connection the user just finished making, once the connect
-/// page or dialog is done. Answers 404 until it exists, so it can be polled.
-/// A server added by URL finishes on its OAuth callback; this answers it as
-/// it stands.
+/// page or dialog is done. Answers 404 until it exists. A recorded app is
+/// reported to the result hook as connected; a server added by URL finishes
+/// on its OAuth callback, and this answers it as it stands.
 #[tracing::instrument(skip_all, err)]
 pub async fn complete_connect<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
@@ -366,10 +376,14 @@ where
     let connector = match &key {
         ConnectorKey::App(app) => {
             let connector = state.connectors.complete_connect(user, app).await?;
-            fire(
-                state.on_connected.as_ref(),
+            let keys = std::slice::from_ref(connector.key());
+            fire(state.on_connected.as_ref(), user, keys).await;
+            report(
+                state.on_result.as_ref(),
                 user,
-                std::slice::from_ref(connector.key()),
+                keys,
+                ConnectOutcome::Connected,
+                None,
             )
             .await;
             connector
