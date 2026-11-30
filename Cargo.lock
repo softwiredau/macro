@@ -5140,6 +5140,7 @@ dependencies = [
  "graphql_soup",
  "graphql_time_tracking",
  "graphql_work_feed",
+ "integration_realtime",
  "item_filters",
  "macro_authorization",
  "macro_db_migrator",
@@ -7097,6 +7098,7 @@ dependencies = [
  "import",
  "initiative",
  "initiative_description",
+ "integration_realtime",
  "jsonwebtoken 10.3.0",
  "lexical_client",
  "lexical_mention_extractor",
@@ -11909,8 +11911,18 @@ dependencies = [
 name = "integration_realtime"
 version = "0.1.0"
 dependencies = [
+ "broadcast",
+ "futures",
  "integration_events",
+ "kafka_util",
+ "macro_event_broker",
  "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-retry",
+ "tracing",
  "workspace-hack",
 ]
 
