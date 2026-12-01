@@ -14,12 +14,16 @@ use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use std::sync::Arc;
+
 use crate::domain::models::{
-    AgentMailbox, AgentMailboxError, CreateMailbox, LocalPart, MailMessage, MessageList,
+    AgentMailbox, AgentMailboxError, CreateMailbox, LocalPart, MailCall, MailMessage, MessageList,
     MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
     ReplyMessage, SendReservation, SentMessage, VendorMode,
 };
-use crate::domain::ports::{AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError};
+use crate::domain::ports::{
+    AgentDirectory, AgentMailboxRepository, MailProvider, MailUsage, NoMailUsage, ProviderError,
+};
 
 /// Most sends a mailbox makes in an hour, enforced by the provider.
 pub const SENDS_PER_HOUR: u32 = 10;
@@ -67,6 +71,7 @@ pub struct AgentMailboxService<Repository, Provider, Directory> {
     provider: Provider,
     directory: Directory,
     vendor_mode: VendorMode,
+    usage: Arc<dyn MailUsage>,
 }
 
 /// The caller's mailbox as it sees it.
@@ -120,7 +125,18 @@ where
             provider,
             directory,
             vendor_mode,
+            usage: Arc::new(NoMailUsage),
         }
+    }
+
+    /// Bill the agent's provider calls through `usage`: making its mailbox
+    /// (once, under its create key), each send or reply (once per provider
+    /// key), each list and read.
+    /// Housekeeping calls (the hourly cap, deletion, the check before a
+    /// reply) are never billed.
+    pub fn with_usage(mut self, usage: Arc<dyn MailUsage>) -> Self {
+        self.usage = usage;
+        self
     }
 
     /// The agent's mailbox, created the first time it is asked for.
@@ -164,6 +180,14 @@ where
             Some(provisioned) => provisioned,
             None => {
                 let provisioned = self.create(&mailbox, &name).await?;
+                // Billed before it is recorded: a retry creates under the
+                // same key, gets the same mailbox and bills the same key.
+                self.bill(
+                    agent,
+                    MailCall::CreateInbox,
+                    format!("mail:inbox:{}", mailbox.create_key),
+                )
+                .await?;
                 let recorded = self
                     .repository
                     .record_created(agent, mailbox.create_key, &provisioned)
@@ -275,6 +299,12 @@ where
             .list_messages(&provisioned.id, &page)
             .await
             .map_err(provider_error)?;
+        self.bill(
+            agent,
+            MailCall::Read,
+            format!("mail:read:{}", Uuid::now_v7()),
+        )
+        .await?;
 
         // A message from another mailbox here would be a provider fault, and
         // is never shown.
@@ -299,7 +329,14 @@ where
         message: &ProviderMessageId,
     ) -> Result<MailMessage, AgentMailboxError> {
         let (_, provisioned) = self.ensure(agent).await?;
-        self.confined_message(&provisioned.id, message).await
+        let found = self.confined_message(&provisioned.id, message).await?;
+        self.bill(
+            agent,
+            MailCall::Read,
+            format!("mail:read:{}", Uuid::now_v7()),
+        )
+        .await?;
+        Ok(found)
     }
 
     /// Read a message and check the provider says it is in this mailbox.
@@ -334,10 +371,15 @@ where
         let send_key = provider_key(&mailbox, format!("send {idempotency_key}").as_bytes());
         self.count_send(agent, send_key).await?;
 
-        self.provider
+        let sent = self
+            .provider
             .send(&provisioned.id, &message, send_key)
             .await
-            .map_err(provider_error)
+            .map_err(provider_error)?;
+        // A retry under the same key replays the send and bills the same key.
+        self.bill(agent, MailCall::Send, format!("mail:send:{send_key}"))
+            .await?;
+        Ok(sent)
     }
 
     /// Reply to a message in the agent's mailbox. Safe to repeat with the
@@ -359,10 +401,29 @@ where
         let send_key = provider_key(&mailbox, format!("reply {idempotency_key}").as_bytes());
         self.count_send(agent, send_key).await?;
 
-        self.provider
+        let sent = self
+            .provider
             .reply(&provisioned.id, message, &reply, send_key)
             .await
-            .map_err(provider_error)
+            .map_err(provider_error)?;
+        // A retry under the same key replays the send and bills the same key.
+        self.bill(agent, MailCall::Send, format!("mail:send:{send_key}"))
+            .await?;
+        Ok(sent)
+    }
+
+    /// Record a billed call; a failure is `Unavailable`, retried by the
+    /// caller under the same key.
+    async fn bill(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        call: MailCall,
+        key: String,
+    ) -> Result<(), AgentMailboxError> {
+        self.usage.record(agent, call, key).await.map_err(|error| {
+            tracing::error!(error = ?error, sku = call.sku(), "could not record a billed mail call");
+            AgentMailboxError::Unavailable
+        })
     }
 
     /// Count a send under its provider key, which names the operation too,

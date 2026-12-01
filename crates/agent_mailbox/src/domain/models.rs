@@ -309,3 +309,26 @@ pub enum AgentMailboxError {
     #[error("internal error")]
     Internal(rootcause::Report),
 }
+
+/// A provider call billed as the agent's usage: one usage ledger event per
+/// call, of SKU [`MailCall::sku`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MailCall {
+    /// The agent's mailbox was made.
+    CreateInbox,
+    /// A message sent or replied to.
+    Send,
+    /// A page of messages listed, or a message read.
+    Read,
+}
+
+impl MailCall {
+    /// The usage ledger SKU the call is (one unit per call).
+    pub const fn sku(self) -> &'static str {
+        match self {
+            Self::CreateInbox => "mail.inbox.created",
+            Self::Send => "mail.message.sent",
+            Self::Read => "mail.message.read",
+        }
+    }
+}

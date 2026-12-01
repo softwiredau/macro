@@ -157,3 +157,32 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<SendReservation, Self::Err>> + Send;
 }
+
+/// Where the agent's provider calls are recorded as its usage. Awaited: a
+/// call whose record fails answers `Unavailable`, and its retry records under
+/// the same key, which records it once.
+pub trait MailUsage: Send + Sync + 'static {
+    /// Record one billed call of the agent's under `key` (the same key is the
+    /// same call).
+    fn record<'a>(
+        &'a self,
+        agent: &'a MacroUserIdStr<'_>,
+        call: crate::domain::models::MailCall,
+        key: String,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>>;
+}
+
+/// Records nothing: mail is not billed.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoMailUsage;
+
+impl MailUsage for NoMailUsage {
+    fn record<'a>(
+        &'a self,
+        _agent: &'a MacroUserIdStr<'_>,
+        _call: crate::domain::models::MailCall,
+        _key: String,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>> {
+        Box::pin(async { Ok(()) })
+    }
+}
