@@ -8,22 +8,19 @@ the 512×70 asset displays at 256×35. A regular-weight paragraph avoids heading
 and GitHub’s horizontal divider.
 
 `header.png` and the nine images in `framed/` are made the same way, by the Macro video pipeline
-(`edit-pipeline/v2/projects/readme-shots`): each is a still from a scripted set that runs the real web app
-with invented data and teammates' first names, never real customer content.
+(`edit-pipeline/v2/projects/readme-shots`). Each is a still from a scripted set that runs the real web app with
+invented data and teammates' first names, composed by a Remotion still (`remotion/src/ReadmeShot.tsx`).
 
-- **One scale for all ten.** Every set is filmed in a 1280×762 CSS window at 3× pixel density. The 42 px tab
-  strip is cut, leaving 1280×720 (16:9), and the 3840×2160 still is scaled to 2400×1350 with lanczos.
-  Text, icons and the rail are the same size in every image.
-- **One frame for all ten.** The app fills the image edge to edge: 32-pixel corner radius, a one-pixel
-  hairline edge at 13% white, transparent outside. No background picture and no corner labels: all data is
-  made up.
-- **Clean stills.** The Downloads button and scrollbars are hidden while filming. No menus, hovers or
-  half-typed text.
-- **Header:** a bug report in `#eng` handed to a coding agent, beside the pull request it opened.
-- **Calls:** the recording is a real clip of Jacob from the team, so the call shows a person on camera.
+- **Stage:** the videos' dark studio background on a 2400×1350 canvas with 40 px corners. Light stays on the
+  stage: nothing is drawn over the app, so its colors are its own.
+- **Headline:** each surface's line from macro.com, in Roboto Slab at weight 320 (the site's heading font).
+  The header carries the Macro mark, wordmark and tagline instead, so the README has no separate logo.
+- **Window:** the desktop app as filmed, with its own tab strip and the traffic lights in its corner. It is
+  shown large (about 1.6× CSS) so the UI reads at README width, and runs off the bottom edge.
+- **Clean stills:** filmed at 3× with the pointer parked on the tab strip, the Downloads button and
+  scrollbars hidden. One surface per image unless the point is two things together (header, docs, agents).
 
-To redo one: `./shoot.sh <set>` films its candidate moments (`shots.json`), pick one as `use`, then
-`./frame-all.sh`.
+To redo one: `./shoot.sh <set>` films its candidate moments (`shots.json`), set `use`, then `./compose.sh`.
 
 ## Star history
 
