@@ -84,7 +84,7 @@ Macro Mail lives in the same interface as channels, docs, tasks, and code. From 
 
 Macro Chat is designed to be more focused than Slack. The first couple of replies show inline and the rest collapse into a thread, so a busy channel stays readable. Copy a link to a message/thread to reference it elsewhere in Macro. Everything is stored in a bidirectional graph, so tasks @link to messages that created them, customer support emails tie into support channels, CRM records get updated when they're discussed in messages, etc. The core idea is that (i) messaging should be the centerpiece around which tasks, mail, docs, and content management are built, all in a lightweight way, and agents should be first-class citizens like human users and (ii) messaging needs to be more focused and readable for technical conversations, and not turn into battles where context is lost and progress is indistinguishable from noise.
 
-![Chat for people and agents: a channel where @Macro answers what is left before launch](.github/readme/framed/chat.png)
+![Chat for people and agents: @Macro answers what is left before launch, who owns it, and what is linked](.github/readme/framed/chat.png)
 
 We've also added ways for you to bring in conversations outside of your team into Macro. We wanted to make sure that all your external and internal communication can live in Macro.
 
@@ -104,7 +104,7 @@ The core problem with traditional issue trackers or project management tools is 
 
 The solution isn't to forgo tracking entirely. We tried that and it was a different form of chaos. **The solution we've found is lightweight issues tightly coupled to your channels and DMs, so that issue tracking naturally occurs where the conversation itself happens.**
 
-![Turn conversations into tasks: Macro Tasks grouped by priority with due dates, projects and assignees](.github/readme/framed/tasks.png)
+![Tasks linked to your work: Macro Tasks grouped by priority with due dates, projects and assignees](.github/readme/framed/tasks.png)
 
 Creating tasks in Macro is easy. Where possible, tasks created are bidirectionally linked to the creating context (e.g. a customer email) so the full chain is auditable from "why are we doing this" → task → agent → pull request, all in one system.
 
@@ -135,7 +135,7 @@ We wanted everything in a single markdown editor without switching tools.
 - Mobile-friendly, in our [iOS app](https://apps.apple.com/us/app/macro-app/id6743133649), [Android app](https://play.google.com/store/apps/details?id=com.macro.workspace.mobile&pcampaignid=web_share), or on the web.
 - Agent native editing, powered by swarms of agents operating as peers in the CRDT collaboration system like human collaborators. See [Wolf's tech blog on this](https://404wolf.com/posts/AgentsAttackTheDocument/). Use via MCP or internal agent.
 
-![High speed agentic documents: a pilot plan a teammate is editing while an agent writes its rollout plan](.github/readme/framed/docs.png)
+![High speed agentic documents: a pilot plan beside the agent that wrote its rollout plan](.github/readme/framed/docs.png)
 
 Agents can edit documents that are open or closed. One interesting use case for agentic editing is to maintain team-context. For example we have a Macro Routine that runs daily to update our in-office Pool Games markdown doc. It scans through all of the channels to see if anyone has won and then updates the doc. If somebody has already edited the doc, it can know that and forgo the update. Conflicts are handled natively by the CRDT collaboration system.
 
@@ -159,7 +159,7 @@ The problem with standalone CRM is the same as with task trackers: it's not up t
 
 **Macro fixes this by colocating your CRM with your team chat and email, instead of having a separate system.** When you @mention a company record in a message, your team can click that record to see the latest — it's much faster than navigating to your CRM to find the record, going back to Slack and pasting it in, and this speed difference makes all the difference. Secondly, @mentioning a Company/Contact creates a bidirectional link between that message and the record, so from the record later you can trace the conversations that happened. This fixes the core issue we had with Attio/HubSpot/Salesforce: the actual important conversation about a deal happens not in the CRM but over messages. Macro makes this a feature rather than making you feel disorganized about it. It's not your fault, it was the CRM's fault!
 
-![CRM that keeps itself up to date: a Q4 deals pipeline with stages, values, owners and close dates](.github/readme/framed/crm.png)
+![CRM that keeps itself up to date: a Q4 deals board with every stage several deals deep](.github/readme/framed/crm.png)
 
 - Customizable sales pipelines and deal stages with board and list views.
 - Company and contact records have their own discussions where your team can leave notes and @mention people and work.
@@ -182,7 +182,7 @@ Agents also have access to Macro’s SDK and can write and run code to carry out
 - Create routines for work that should happen on a schedule or in response to activity in your workspace.
 - Give agents reusable instructions through skills, so you don’t have to explain the same process every time.
 
-![Agents with omniscient context: an agent answering from a recorded call](.github/readme/framed/agents.png)
+![Agents with omniscient context: Claude Code, mentioned on a customer record, adds them to the SSO allow list](.github/readme/framed/agents.png)
 
 Macro also builds memory from your work across conversations, email, tasks, and documents. That gives agents background on what you’re working on and what matters to you, beyond what you’ve told them in an individual chat.
 
