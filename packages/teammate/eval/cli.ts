@@ -2,28 +2,34 @@
  * `bin/agent eval`: runs the evaluation set on the arms, grades each run, and
  * writes the results doc.
  *
- *   bin/agent eval [--fixtures id,kind,...|core] [--arms A,B,C,D] [--runs 3]
- *                  [--out dir] [--judge model] [--concurrency 2] [--principles file]
+ *   bin/agent eval [--fixtures id,kind,...|core] [--arms pi,pi:<provider>/<model>]
+ *                  [--runs 3] [--out dir] [--concurrency 2] [--principles file]
  *
- * It needs no teammate environment: the brains reach their models the way a
- * developer's machine does (Claude Code's own login for arm A), and the
- * world is the eval's own (`world/index.ts`). Chromium comes from
- * `EVAL_CHROMIUM` or `chromium` on PATH, for the browser tasks.
+ * The arms are the teammate's brain, Pi: `pi` on the package's `brain` role
+ * (the default), or `pi:<provider>/<model>` with another model in it. Its
+ * models, and the judge's (`deep`), are reached as an enrolled teammate's
+ * are: through the relay to Macro's gateways, on the agent named by
+ * `MUPPET_CREDENTIALS_FILE` (`models.ts`). The world is the eval's own
+ * (`world/index.ts`). Chromium comes from `EVAL_CHROMIUM` or `chromium` on
+ * PATH, for the browser tasks.
  */
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { type Arm, arms } from './arms.ts';
+import { modelName } from '../behavior/agent/pi/models.ts';
+import { sideCalls } from '../behavior/context/side.ts';
+import { type Arm, arm as armNamed, defaultArm, packageRoles } from './arms.ts';
 import { coreFixtures } from './core.ts';
 import type { Fixture } from './fixture.ts';
 import { fixtures } from './fixtures/index.ts';
 import { judge } from './judge.ts';
+import { enrolledModels } from './models.ts';
 import { type Graded, report } from './report.ts';
 import { runOnce } from './run.ts';
 import { FAKED } from './world/index.ts';
 
 const usage =
-  'usage: bin/agent eval [--fixtures id,kind,...|core] [--arms A,B,C,D] [--runs 3] [--out dir] [--judge model] [--concurrency 2] [--principles PRINCIPLES.md]\n       bin/agent eval --report results.jsonl[,more.jsonl] --out dir';
+  'usage: bin/agent eval [--fixtures id,kind,...|core] [--arms pi,pi:<provider>/<model>] [--runs 3] [--out dir] [--concurrency 2] [--principles PRINCIPLES.md]\n       bin/agent eval --report results.jsonl[,more.jsonl] --out dir';
 
 const flags = (argv: readonly string[]): Readonly<Record<string, string>> => {
   const found: Record<string, string> = {};
@@ -38,7 +44,6 @@ const flags = (argv: readonly string[]): Readonly<Record<string, string>> => {
 };
 
 const known = new Set([
-  'judge',
   'report',
   'fixtures',
   'arms',
@@ -113,7 +118,7 @@ const GradedLine = z.custom<Graded>(
     'checks' in value
 );
 
-/** The results doc again, from runs already graded: e.g. arm A's from one night and B's from the next. */
+/** The results doc again, from runs already graded: e.g. one arm's from one night and another's from the next. */
 const rereport = async (
   given: Readonly<Record<string, string>>
 ): Promise<void> => {
@@ -153,14 +158,26 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
     given.principles === undefined
       ? undefined
       : await Bun.file(given.principles).text();
-  const onArms: readonly Arm[] = chosen(
-    arms,
-    given.arms,
-    (arm, name) => arm.name === name,
-    'arm'
-  );
+  const onArms: readonly Arm[] = [
+    ...new Set(
+      (given.arms ?? defaultArm).split(',').map((name) => name.trim())
+    ),
+  ].map(armNamed);
   const runs = count(given.runs ?? '3', 'runs');
-  const judgeModel = given.judge ?? 'claude-opus-5-5';
+  const shipped = packageRoles();
+  const judgeModel = modelName(shipped.deep.model);
+  const models = enrolledModels(process.env);
+  // One side call per run, so its cost is that run's.
+  const judging = (spent: (costUsd: number) => void) =>
+    sideCalls({
+      roles: shipped,
+      runtime: models.runtime,
+      spend: async (entry) => {
+        if ('cost_usd' in entry && typeof entry.cost_usd === 'number')
+          spent(entry.cost_usd);
+      },
+      now: () => Date.now(),
+    });
   const concurrency = count(given.concurrency ?? '2', 'concurrency');
   const started = new Date().toISOString();
   const out =
@@ -190,24 +207,24 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
       chromium: program,
       scriptTimeoutMs,
       ...(principles === undefined ? {} : { principles }),
+      models: models.runtime,
     });
     // A judge that fails leaves the run ungraded, and the rest go on.
-    const { verdict, costUsd } =
-      run.outcome === 'unavailable'
-        ? { verdict: undefined, costUsd: 0 }
-        : await judge(fixture, run, judgeModel).catch((error: unknown) => ({
-            verdict: {
-              pass: false,
-              score: 0,
-              reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
-            },
-            costUsd: 0,
-          }));
+    const { verdict, costUsd } = await judge(fixture, run, judging).catch(
+      (error: unknown) => ({
+        verdict: {
+          pass: false,
+          score: 0,
+          reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
+        },
+        costUsd: 0,
+      })
+    );
     const done: Graded = {
       ...run,
       verdict,
       judgeCostUsd: costUsd,
-      judgeModel: verdict === undefined ? undefined : judgeModel,
+      judgeModel,
     };
     graded.push(done);
     await appendFile(results, `${JSON.stringify(done)}\n`);
@@ -215,6 +232,7 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
       `${fixture.id} ${arm.name}#${n}: ${run.outcome}, checks ${run.checksPassed ? 'ok' : 'failed'}, judge ${verdict?.pass ?? '-'}, ${(run.wallMs / 1000).toFixed(0)} s, $${(run.meter.costUsd ?? 0).toFixed(3)}`
     );
   });
+  models.stop();
   const doc = report({ runs: graded, faked: FAKED, started });
   await writeFile(join(out, 'results.md'), doc);
   console.log(join(out, 'results.md'));
