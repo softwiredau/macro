@@ -77,3 +77,17 @@ export const limits: McpLimits = {
 
 /** How long to wait after a 429 that names no Retry-After. */
 export const defaultRetryAfterMs = 1_000;
+
+/** The relay's own routes to the agent's own remote MCP servers (`config/mcp.json`), hosted by its process. */
+export const ownRoutes = {
+  list: 'local/mcp-own',
+  tools: (name: string) => `local/mcp-own/${encodeURIComponent(name)}/tools`,
+  calls: (name: string) => `local/mcp-own/${encodeURIComponent(name)}/calls`,
+} as const;
+
+/** The name the own-server host serves under among the relay's local routes. */
+export const ownLocalRoute = 'mcp-own';
+
+/** The agent's own servers, in its repository: `config/mcp.json`. */
+export const ownConfigDirectory = 'config';
+export const ownConfigFile = 'mcp.json';

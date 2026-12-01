@@ -45,6 +45,20 @@ export type StdioHostPorts = {
   readonly trace: Trace;
 };
 
+/**
+ * A host of MCP sessions by name, for any kind of server: the image's stdio
+ * servers, or the agent's own remote ones. `catalog` is read on every
+ * request, so a server added mid-wake is served at once.
+ */
+export type HostPorts<Entry extends { readonly description: string }> = {
+  /** The kind the host's spans carry: `stdio`, `own`. */
+  readonly kind: string;
+  readonly catalog: () => Promise<Readonly<Record<string, Entry>>>;
+  readonly enabled: () => Promise<Enabled>;
+  readonly start: (name: string, entry: Entry) => Promise<StdioSession>;
+  readonly trace: Trace;
+};
+
 /** How many times one wake may start one server: the first start and one restart. */
 const startsPerWake = 2;
 
@@ -74,21 +88,29 @@ type Slot = {
   starts: number;
 };
 
-export const stdioHost = ({
+export const stdioHost = (ports: StdioHostPorts) =>
+  serverHost<StdioEntry>({
+    ...ports,
+    kind: 'stdio',
+    catalog: async () => ports.catalog,
+  });
+
+export const serverHost = <Entry extends { readonly description: string }>({
+  kind,
   catalog,
   enabled,
   start,
   trace,
-}: StdioHostPorts) => {
+}: HostPorts<Entry>) => {
   // `${wake}\n${name}`: a newline is in neither.
   const slots = new Map<string, Slot>();
   // The wakes running now: only these keep a server between requests.
   const live = new Set<string>();
   const keyOf = (wake: string, name: string) => `${wake}\n${name}`;
 
-  const started = (name: string, entry: StdioEntry) =>
-    trace('agent.mcp.stdio.start', async (span) => {
-      span.set('mcp.server.kind', 'stdio');
+  const started = (name: string, entry: Entry) =>
+    trace(`agent.mcp.${kind}.start`, async (span) => {
+      span.set('mcp.server.kind', kind);
       span.set('mcp.server.key', name);
       try {
         const session = await start(name, entry);
@@ -105,7 +127,7 @@ export const stdioHost = ({
   const sessionOf = async (
     wake: string,
     name: string,
-    entry: StdioEntry
+    entry: Entry
   ): Promise<StdioSession | undefined> => {
     const key = keyOf(wake, name);
     const slot = slots.get(key) ?? { session: undefined, starts: 0 };
@@ -125,7 +147,7 @@ export const stdioHost = ({
   const withSession = async (
     wake: string | undefined,
     name: string,
-    entry: StdioEntry,
+    entry: Entry,
     use: (session: StdioSession) => Promise<Response>
   ): Promise<Response> => {
     if (wake === undefined) {
@@ -158,17 +180,23 @@ export const stdioHost = ({
       rest: string
     ): Promise<Response> => {
       // The list: what is in the image's catalog and turned on.
+      let entries: Readonly<Record<string, Entry>>;
+      try {
+        entries = await catalog();
+      } catch {
+        return code(503, 'catalog_unreadable');
+      }
       if (name === '' && rest === '' && request.method === 'GET') {
         const on = await enabled();
         if (on.kind === 'failed') return code(503, 'enabled_unknown');
         return json(
           200,
-          Object.entries(catalog)
+          Object.entries(entries)
             .filter(([each]) => on.names.has(each))
             .map(([each, { description }]) => ({ name: each, description }))
         );
       }
-      const entry = Object.hasOwn(catalog, name) ? catalog[name] : undefined;
+      const entry = Object.hasOwn(entries, name) ? entries[name] : undefined;
       if (entry === undefined) return code(404, 'not_found');
       const on = await enabled();
       if (on.kind === 'failed') return code(503, 'enabled_unknown');
@@ -239,6 +267,7 @@ export const stdioHost = ({
 };
 
 export type StdioHost = ReturnType<typeof stdioHost>;
+export type ServerHost = ReturnType<typeof serverHost>;
 
 /** The harness's list of the teammate's stdio servers: what the owner turned on, by name. */
 export const enabledNames = (body: unknown): Enabled => {

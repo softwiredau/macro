@@ -28,6 +28,18 @@ the catalog's names the owner turned on.
 | `index.ts`   | The four functions, their spans, and the module.                                         |
 | `stdio.ts`   | The stdio host behind the relay's local route `/local/mcp-stdio/`: running wakes, sessions, the list. |
 | `context.ts` | The real ports: the SDK client's `agent-harness` address and key, the wake id, the disk. |
+| `own.ts`     | The agent's own remote servers (`config/mcp.json`): the schema, names it can't take, the auth header from a vault item. Pure. |
+
+The agent may also add remote MCP servers of its own (HTTP or SSE, `https`
+only) with `addServer`: kind `own`, listed in its repository's
+`config/mcp.json`, hosted by its process like the stdio servers (`serverHost`
+in `stdio.ts`, at the relay's local route `/local/mcp-own/`) and gated the
+same way. The file is read on every request, so a server added in a wake is
+usable in that wake, on any brain. A key a server needs is a vault item the
+file names; the agent's process discloses it (purpose `request_header`) into
+the request's header when it connects (`context/remote.ts`), so it never
+reaches a script, the file, a log or a span. Local stdio servers stay the
+image's allowlist.
 
 `context/stdio.ts` starts one server (the MCP SDK's stdio client, under `Base.sandbox` with
 `--die-with-parent`, from a cleared environment); `context/index.ts` builds the host and the gate

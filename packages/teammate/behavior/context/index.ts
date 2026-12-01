@@ -36,17 +36,33 @@ import {
   owner as mcpOwner,
   routes as mcpRoutes,
   outsideWake,
+  ownConfigDirectory,
+  ownConfigFile,
+  ownLocalRoute,
   stdioLocalRoute,
 } from '../capabilities/mcp/config.ts';
 import { gate } from '../capabilities/mcp/gate.ts';
 import { Apps } from '../capabilities/mcp/harness.ts';
 import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
 import {
+  authValue,
+  type OwnServer,
+  parseOwnServers,
+} from '../capabilities/mcp/own.ts';
+import {
   type Enabled,
   enabledNames,
+  type ServerHost,
   type StdioHost,
+  serverHost,
   stdioHost,
 } from '../capabilities/mcp/stdio.ts';
+import { agentVault, outsideWakeId } from '../capabilities/secrets/context.ts';
+import {
+  headerPurpose,
+  ItemKind,
+  selectorFor,
+} from '../capabilities/secrets/wire.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -65,6 +81,7 @@ import type { Disk } from './disk.ts';
 import { agentEnvironment } from './identity.ts';
 import { type Log, log as makeLog } from './log.ts';
 import { keyHeader, startRelay } from './relay.ts';
+import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
@@ -437,6 +454,7 @@ export const base = (
   // The wakes running now: only their ids count as a wake's for the caps.
   const live = new Set<string>();
   let hosted: StdioHost | undefined;
+  let ownHosted: ServerHost | undefined;
   // Whether a stdio server is on is asked of the harness on every request, as the agent.
   const enabled =
     (harness: string | undefined, apiKey: string) =>
@@ -481,6 +499,72 @@ export const base = (
           });
           for (const wake of live) host.startWake(wake);
           hosted = host;
+          // The agent's own remote servers, read from its repository on
+          // every request, so one added mid-wake is served at once.
+          const ownPath = join(config.root, ownConfigDirectory, ownConfigFile);
+          const headers = agentVault(
+            { macro: macroClient, clock },
+            outsideWakeId(clock)
+          );
+          const own = serverHost<OwnServer>({
+            kind: 'own',
+            catalog: async () =>
+              parseOwnServers(await disk.read(ownPath), ownPath).servers,
+            enabled: async () => {
+              const listed = parseOwnServers(await disk.read(ownPath), ownPath);
+              return {
+                kind: 'ok',
+                names: new Set(Object.keys(listed.servers)),
+              };
+            },
+            start: startRemote((auth) =>
+              authValue(
+                {
+                  team: headers.team,
+                  find: async (teamId, name) => {
+                    const answer = await headers.search(teamId, {
+                      query: name,
+                      limit: 20,
+                    });
+                    if (answer.kind === 'refused')
+                      throw new Error(`the vault refused: ${answer.code}`);
+                    return answer.value.items.map((hit) => ({
+                      id: hit.id,
+                      name: hit.name,
+                      kind: hit.kind,
+                      usable: hit.access.status === 'usable',
+                    }));
+                  },
+                  disclose: async (teamId, itemId, kind, field) => {
+                    const parsed = ItemKind.safeParse(kind);
+                    const selector = parsed.success
+                      ? selectorFor(parsed.data, field)
+                      : undefined;
+                    if (selector === undefined)
+                      throw new Error(`a ${kind} item has no ${field}`);
+                    const answer = await headers.disclose(teamId, itemId, {
+                      selector,
+                      why: headerPurpose,
+                    });
+                    if (answer.kind === 'refused')
+                      throw new Error(`the vault refused: ${answer.code}`);
+                    return answer.value.value;
+                  },
+                },
+                auth
+              )
+            ),
+            trace,
+          });
+          for (const wake of live) own.startWake(wake);
+          ownHosted = own;
+          // Scripts reach them at /local/mcp-own/<name>/<rest>.
+          served.set(ownLocalRoute, (request) => {
+            const [, , name = '', ...rest] = new URL(request.url).pathname
+              .split('/')
+              .filter((segment) => segment !== '');
+            return own.handle(request, name, rest.join('/'));
+          });
           // Scripts reach the hosted stdio servers at /local/mcp-stdio/<name>/<rest>.
           served.set(stdioLocalRoute, (request) => {
             const [, , name = '', ...rest] = new URL(request.url).pathname
@@ -619,10 +703,12 @@ export const base = (
       wakeStarted: (wakeId) => {
         live.add(wakeId);
         hosted?.startWake(wakeId);
+        ownHosted?.startWake(wakeId);
       },
       wakeEnded: async (wakeId) => {
         live.delete(wakeId);
         await hosted?.endWake(wakeId);
+        await ownHosted?.endWake(wakeId);
       },
       stdioCatalog: startup.stdioCatalog,
     },

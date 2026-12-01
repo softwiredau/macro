@@ -5,7 +5,14 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { guards } from '../../agent/guards/index.ts';
 import type { Base } from '../../context/index.ts';
-import { ledgerDirectory, limits, owner, wakeVariable } from './config.ts';
+import {
+  ledgerDirectory,
+  limits,
+  ownConfigDirectory,
+  ownConfigFile,
+  owner,
+  wakeVariable,
+} from './config.ts';
 import { harness } from './harness.ts';
 import type { McpPorts } from './index.ts';
 import { fileCallLedger } from './ledger.ts';
@@ -61,6 +68,13 @@ export const mcpContext = ({
     limits,
     trace,
     cwd: config.root,
+    ownFile: {
+      path: join(config.root, ownConfigDirectory, ownConfigFile),
+      read: () =>
+        disk.read(join(config.root, ownConfigDirectory, ownConfigFile)),
+      write: (text) =>
+        disk.write(join(config.root, ownConfigDirectory, ownConfigFile), text),
+    },
   };
   return behavior<Base>().decorate({ mcp });
 };

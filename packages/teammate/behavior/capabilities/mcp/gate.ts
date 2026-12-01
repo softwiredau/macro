@@ -6,14 +6,15 @@
  * passes the guards, with the server's name from the harness, and the caps,
  * on the agent's ledger; anything else under `connected-apps` but a GET is
  * refused. A hosted stdio server's call (`POST local/mcp-stdio/<name>/calls`) is
- * checked the same way, and only the agent's own process may report the
+ * checked the same way, as is one of the agent's own remote servers
+ * (`POST local/mcp-own/<name>/calls`), and only the agent's own process may report the
  * image's stdio catalog. Everything else goes by.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { Trace } from '../../agent/claude.ts';
 import { relayRefusalHeader } from '../../context/relay.ts';
-import { stdioLocalRoute } from './config.ts';
+import { ownLocalRoute, stdioLocalRoute } from './config.ts';
 import { admit, badKey, type Check, isServerKind } from './guarded.ts';
 import { wakeHeader } from './harness.ts';
 
@@ -63,6 +64,7 @@ const under = (path: readonly string[], prefix: readonly string[]): boolean =>
 
 const appsPrefix = ['agent-harness', 'teammates', 'me', 'connected-apps'];
 const stdioPrefix = ['local', stdioLocalRoute];
+const ownPrefix = ['local', ownLocalRoute];
 
 /**
  * Checks one call to a server, wherever it is going: the guards, then the
@@ -97,9 +99,10 @@ export const gateCall = async (
     span.set('mcp.tool.name', body.data.tool);
     // The guards need the name (a mail server added by URL has only an id
     // for a key), so a call whose server can't be named doesn't go. A
-    // stdio server's name is its key, from the image's catalog.
+    // stdio server's name is its key, from the image's catalog; an own
+    // server's is its key in the agent's config/mcp.json.
     const name =
-      server.kind === 'stdio'
+      server.kind === 'stdio' || server.kind === 'own'
         ? { kind: 'named' as const, found: server.key }
         : await ports.serverName(server.kind, server.key).then(
             (found) => ({ kind: 'named' as const, found }),
@@ -157,6 +160,16 @@ export const gate =
           'a stdio server takes calls at local/mcp-stdio/<name>/calls'
         );
       return gateCall(ports, request, { kind: 'stdio', key: name });
+    }
+    if (path[0] === ownPrefix[0] && path[1] === ownPrefix[1]) {
+      const [, , name, last, ...more] = path;
+      if (request.method !== 'POST') return undefined;
+      if (name === undefined || last !== 'calls' || more.length > 0)
+        return refused(
+          404,
+          'an own server takes calls at local/mcp-own/<name>/calls'
+        );
+      return gateCall(ports, request, { kind: 'own', key: name });
     }
     if (
       !path.some((segment) => segment?.toLowerCase().includes('connected-apps'))
