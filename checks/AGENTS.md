@@ -19,6 +19,9 @@ How to add one: [README.md](README.md).
   (`PATHS`) change. A rule that reads files outside them adds those paths there,
   then runs `cargo x workflows`.
 - Scripts run from the repository root; use relative paths.
+- `postmortem_for_fix.py` checks the pull request, not the tree: it reads
+  `PR_TITLE`, `PR_NUMBER` and `PR_FILES`, which only the PR Postmortem Check
+  workflow sets (`pr_postmortem_check.rs`), and passes without them.
 
 ## Related
 

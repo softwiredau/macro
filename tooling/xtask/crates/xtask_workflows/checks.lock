@@ -204,6 +204,7 @@ check	pr-ci.yml	desktop-windows/build-windows-frontend	Desktop Windows / Build W
 check	pr-ci.yml	desktop-windows/build-windows	Desktop Windows / Build Windows installer
 check	pr-ci.yml	desktop-windows/launch-windows	Desktop Windows / Launch Windows installer
 check	pr-ci.yml	gate	CI gate
+check	pr-postmortem-check.yml	check	A fix PR adds its postmortem
 check	pr-privacy-check.yml	check	PR text has no personal or support-channel details
 check	publish-android-play.yml	publish	Upload to internal testing
 check	publish-android-play.yml	promote	Promote tested version to production
