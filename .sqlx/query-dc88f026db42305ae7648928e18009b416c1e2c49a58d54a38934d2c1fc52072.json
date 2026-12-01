@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT rollup.sku, sku.pool,\n                   SUM(rollup.events)::bigint AS \"events!\",\n                   SUM(rollup.quantity)::text AS \"quantity!\",\n                   SUM(rollup.cost_micros)::bigint AS \"cost_micros!\",\n                   SUM(rollup.price_micros)::bigint AS \"price_micros!\",\n                   SUM(rollup.billable_price_micros)::bigint AS \"billable_price_micros!\"\n            FROM usage_rollup_hour rollup\n            JOIN usage_sku sku ON sku.sku = rollup.sku\n            WHERE ($1::uuid IS NULL OR rollup.team_id = $1)\n              AND ($2::text IS NULL OR rollup.agent_user_id = $2)\n              AND ($3::text IS NULL OR rollup.user_id = $3)\n              AND rollup.hour >= date_trunc('hour', $4::timestamptz)\n              AND rollup.hour < $5\n            GROUP BY rollup.sku, sku.pool\n            ORDER BY rollup.sku\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "pool",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "events!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "quantity!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "price_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "billable_price_micros!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "dc88f026db42305ae7648928e18009b416c1e2c49a58d54a38934d2c1fc52072"
+}
