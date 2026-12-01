@@ -45,3 +45,14 @@ fn search_rejects_more_folders_than_it_scopes_to() {
     assert!(error.to_string().contains("project_ids"));
     assert_eq!(error.into_response().status(), StatusCode::BAD_REQUEST);
 }
+
+#[test]
+fn mentioned_users_match_as_the_index_stores_them_whichever_form_they_arrive_in() {
+    assert_eq!(
+        super::user_mentions(&[
+            "macro|ada@example.com".to_string(),
+            "user:macro|bo@example.com".to_string(),
+        ]),
+        ["user:macro|ada@example.com", "user:macro|bo@example.com"]
+    );
+}

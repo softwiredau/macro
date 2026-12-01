@@ -687,7 +687,7 @@ async fn search_unified_sources(
         .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
         .lowercase();
 
-    let search_on = req.search_on;
+    let requested_search_on = req.search_on;
     let user_organization_id = user_context.organization_id;
     let collapse = req.collapse.unwrap_or(false);
 
@@ -783,6 +783,14 @@ async fn search_unified_sources(
     tracing::Span::current().record("search.typed_operators", typed.operators);
     tracing::Span::current().record("search.excluded_terms", excluded_terms.len());
     tracing::Span::current().record("search.filters_only", search_terms.is_empty());
+    // With no word, filters choose what a search lists: there is no name to
+    // match, so a search of names alone still lists the messages and mail
+    // its filters admit.
+    let search_on = if search_terms.is_empty() {
+        SearchOn::Content
+    } else {
+        requested_search_on
+    };
     let requested_sessions = search_filters
         .agent_session_filters
         .ids

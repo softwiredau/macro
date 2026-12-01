@@ -1717,3 +1717,36 @@ fn every_index_leaves_out_what_a_left_out_term_matches() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+fn channel_message_args(terms: Vec<String>) -> UnifiedSearchArgs {
+    UnifiedSearchArgs {
+        user_id: "user123".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        cursor: SearchCursorOption::default(),
+        search_indices: [OpenSearchEntityType::Channels].into(),
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            terms,
+            channel_ids: vec!["c1".to_string()],
+            sender_ids: vec!["macro|ada@example.com".to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+#[test]
+fn messages_listed_with_no_word_carry_the_start_of_their_text() -> anyhow::Result<()> {
+    let listed = channel_message_args(vec![]).to_query_json()?;
+    assert_eq!(
+        listed["highlight"]["fields"]["content"]["no_match_size"],
+        serde_json::json!(1000)
+    );
+
+    let searched = channel_message_args(vec!["launch".to_string()]).to_query_json()?;
+    assert!(
+        searched["highlight"]["fields"]["content"]["no_match_size"].is_null(),
+        "a word search snippets what matched"
+    );
+    Ok(())
+}

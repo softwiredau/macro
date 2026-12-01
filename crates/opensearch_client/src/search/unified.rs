@@ -797,6 +797,18 @@ fn entity_name_clause<'a>(entity: &OpenSearchEntityType) -> QueryType<'a> {
     clause.build().into()
 }
 
+/// Characters of a message's text a hit carries when no word matched in it:
+/// as many as a matched fragment holds.
+const NO_MATCH_SNIPPET_CHARS: u32 = 1000;
+
+/// Whether this search reads channel messages with no word to match: its
+/// filters alone choose them.
+fn lists_messages_without_words(args: &UnifiedSearchArgs) -> bool {
+    args.search_indices
+        .contains(&OpenSearchEntityType::Channels)
+        && args.channel_message_search_args.terms.is_empty()
+}
+
 #[tracing::instrument(skip(args), err)]
 fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchRequest<'static>> {
     // We don't support searching over an exhausted (done) cursor
@@ -935,10 +947,20 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
+    // A search of channel messages with no word matches nothing to
+    // highlight, so each message would come back without its text; its
+    // start stands in, as the snippet the hit is read by.
+    let content_field = if lists_messages_without_words(args) {
+        em_field()
+            .number_of_fragments(1)
+            .no_match_size(NO_MATCH_SNIPPET_CHARS)
+    } else {
+        em_field().number_of_fragments(1)
+    };
     let highlight = Highlight::new()
         .require_field_match(true)
         .max_analyzer_offset(super::HIGHLIGHT_MAX_ANALYZER_OFFSET)
-        .field("content", em_field().number_of_fragments(1))
+        .field("content", content_field)
         .field(LINKS_KEY, em_field().number_of_fragments(1))
         .field("document_name", em_field().number_of_fragments(0))
         .field("name", em_field().number_of_fragments(0))
