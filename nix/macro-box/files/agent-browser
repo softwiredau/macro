@@ -83,23 +83,24 @@ locale=$(jq -r '.locale' "$network")
 bypass=$(jq -r '.bypass | join(";")' "$network")
 # Report the bytes the forwarder moves (both directions) to Macro: a running
 # total per forwarder run every minute, and a final one when it ends. A failed
-# report is retried by the next one; the total is idempotent.
+# report is retried by the next one; the total is idempotent. The last report
+# is sent as the unit stops.
 session=$(cat /proc/sys/kernel/random/uuid)
 usage_url=$(jq -r '.usageUrl // empty' "$network")
 usage_key=$(jq -r '.usageKey // empty' "$network")
 report_usage() {
-  local final=$1 total
+  local total
   total=$(curl --silent --max-time 5 "http://127.0.0.1:$((port + 1))/metrics" |
     awk '/^gost_service_transfer_(input|output)_bytes_total[ {]/ { sum += $NF } END { printf "%.0f", sum }')
   [[ -n $total ]] || return 0
   printf 'authorization: Bearer %s\n' "$usage_key" |
     curl --silent --output /dev/null --max-time 10 --header @- \
       --header 'content-type: application/json' \
-      --data "{\"sessionId\":\"$session\",\"totalBytes\":$total,\"final\":$final}" \
+      --data "{\"sessionId\":\"$session\",\"totalBytes\":$total}" \
       "$usage_url" || true
 }
 if [[ -n $usage_url && -n $usage_key ]]; then
-  (while sleep 60; do report_usage false; done) &
+  (while sleep 60; do report_usage; done) &
   reporter=$!
 fi
 TZ=$time_zone LANGUAGE=${locale//-/_} "$@" \
@@ -110,7 +111,7 @@ TZ=$time_zone LANGUAGE=${locale//-/_} "$@" \
   "--lang=$locale" \
   "--accept-lang=$locale,${locale%%-*}" &
 browser=$!
-trap 'report_usage true; kill "$forwarder" "$browser" ${reporter:-} 2>/dev/null' EXIT
+trap 'report_usage; kill "$forwarder" "$browser" ${reporter:-} 2>/dev/null' EXIT
 
 status=0
 wait -n "$forwarder" "$browser" || status=$?

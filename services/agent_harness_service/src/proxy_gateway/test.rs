@@ -1,12 +1,12 @@
-use super::mebibytes;
+use chrono::{TimeZone, Utc};
+
+use super::minute_of;
 
 #[test]
-fn whole_mebibytes_round_down_until_the_last_report() {
-    let mebibyte = 1024 * 1024;
-    assert_eq!(mebibytes(0, false), 0);
-    assert_eq!(mebibytes(mebibyte - 1, false), 0);
-    assert_eq!(mebibytes(mebibyte * 3 + 5, false), 3);
-    assert_eq!(mebibytes(mebibyte * 3 + 5, true), 4);
-    assert_eq!(mebibytes(mebibyte * 3, true), 3);
-    assert_eq!(mebibytes(0, true), 0);
+fn a_report_belongs_to_the_minute_it_arrived_in() {
+    let at = Utc.with_ymd_and_hms(2026, 12, 1, 21, 30, 45).unwrap();
+    assert_eq!(
+        minute_of(at),
+        Utc.with_ymd_and_hms(2026, 12, 1, 21, 30, 0).unwrap()
+    );
 }

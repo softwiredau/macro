@@ -4,7 +4,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{Advanced, ProxyLedger, mebibytes};
+use super::{Advanced, ProxyLedger};
 
 pub(crate) struct PgProxyLedger {
     pool: PgPool,
@@ -23,7 +23,6 @@ impl ProxyLedger for PgProxyLedger {
         agent: &MacroUserIdStr<'static>,
         session: Uuid,
         total_bytes: u64,
-        last: bool,
     ) -> anyhow::Result<Advanced> {
         let total = i64::try_from(total_bytes)?;
         let mut tx = self.pool.begin().await?;
@@ -35,8 +34,8 @@ impl ProxyLedger for PgProxyLedger {
         )
         .execute(&mut *tx)
         .await?;
-        let row = sqlx::query!(
-            "SELECT reported_bytes, billed_mebibytes FROM agent_proxy_usage
+        let before = sqlx::query_scalar!(
+            "SELECT reported_bytes FROM agent_proxy_usage
              WHERE user_id = $1 AND session_id = $2 FOR UPDATE",
             agent.as_ref(),
             session
@@ -44,23 +43,19 @@ impl ProxyLedger for PgProxyLedger {
         .fetch_one(&mut *tx)
         .await?;
         // A late or repeated report never lowers the total.
-        let reported = row.reported_bytes.max(total);
-        let owed = i64::try_from(mebibytes(u64::try_from(reported)?, last))?;
-        let billed = row.billed_mebibytes.max(owed);
+        let reported = before.max(total);
         sqlx::query!(
-            "UPDATE agent_proxy_usage
-             SET reported_bytes = $3, billed_mebibytes = $4, updated_at = now()
+            "UPDATE agent_proxy_usage SET reported_bytes = $3, updated_at = now()
              WHERE user_id = $1 AND session_id = $2",
             agent.as_ref(),
             session,
-            reported,
-            billed
+            reported
         )
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
         Ok(Advanced {
-            new_mebibytes: u64::try_from(billed - row.billed_mebibytes)?,
+            new_bytes: u64::try_from(reported - before)?,
             reported_bytes: u64::try_from(reported)?,
         })
     }
