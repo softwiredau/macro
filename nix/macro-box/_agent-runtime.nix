@@ -93,40 +93,91 @@ let
 in
 assert lib.assertMsg (teammateNeeds <= muppetApiLevel)
   "packages/teammate needs muppet API ${toString teammateNeeds}, but packages/muppet's apiLevel is ${toString muppetApiLevel}: raise muppet's apiLevel (with its api.json entry) first";
-pkgs.stdenvNoCC.mkDerivation {
-  pname = "macro-agent-runtime";
+let
+  # The SDK, built against the packages.
+  sdk = pkgs.stdenvNoCC.mkDerivation {
+    pname = "macro-agent-sdk";
+    version = (lib.importJSON (sdkSource + "/package.json")).version or "0";
+    src = sdkSource;
+    nativeBuildInputs = [
+      pkgs.bun
+      pkgs.esbuild
+    ];
+    dontConfigure = true;
+    dontFixup = true;
+    buildPhase = ''
+      runHook preBuild
+      export HOME=$TMPDIR
+      # The SDK builds against the teammate package's packages, which carry its
+      # build dependencies, so there is one lockfile to fetch.
+      ln -s ${thirdParty}/node_modules node_modules
+      bun scripts/build.ts
+      # Types for everything but the browser calls entry, which needs
+      # livekit-client; an agent runs on Node's.
+      echo '{"extends":"./tsconfig.build.json","exclude":["node_modules","src/coverage/**","src/calls/browser.ts"]}' > tsconfig.image.json
+      bun node_modules/typescript/bin/tsc -p tsconfig.image.json
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out
+      cp -r package.json dist $out/
+      runHook postInstall
+    '';
+  };
   version = (lib.importJSON (muppetSource + "/package.json")).version or "0";
-  src = sdkSource;
-  nativeBuildInputs = [
-    pkgs.bun
-    pkgs.esbuild
-  ];
-  dontConfigure = true;
-  buildPhase = ''
-    runHook preBuild
-    export HOME=$TMPDIR
-    # The SDK builds against the teammate package's packages, which carry its
-    # build dependencies, so there is one lockfile to fetch.
-    ln -s ${thirdParty}/node_modules node_modules
-    bun scripts/build.ts
-    # Types for everything but the browser calls entry, which needs
-    # livekit-client; an agent runs on Node's.
-    echo '{"extends":"./tsconfig.build.json","exclude":["node_modules","src/coverage/**","src/calls/browser.ts"]}' > tsconfig.image.json
-    bun node_modules/typescript/bin/tsc -p tsconfig.image.json
-    runHook postBuild
-  '';
-  installPhase = ''
-    runHook preInstall
+  # The packages and the built SDK: what changes only with the lockfile or
+  # the SDK.
+  base = pkgs.stdenvNoCC.mkDerivation {
+    pname = "macro-agent-runtime-base";
+    inherit version;
+    dontUnpack = true;
+    dontConfigure = true;
+    dontBuild = true;
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out
+      cp -r ${thirdParty}/node_modules $out/node_modules
+      chmod -R u+w $out/node_modules
+      mkdir -p $out/node_modules/@macro-inc/sdk
+      cp -r ${sdk}/package.json ${sdk}/dist $out/node_modules/@macro-inc/sdk/
+      runHook postInstall
+    '';
+  };
+  # What changes with the TypeScript: the teammate, muppet and observability
+  # sources, the lockfile and the template, laid out as in the runtime. None
+  # of its paths is in `base`. Small, so a TypeScript edit rebuilds it in
+  # seconds, on this machine rather than a remote builder.
+  sources = pkgs.stdenvNoCC.mkDerivation {
+    pname = "macro-agent-runtime-sources";
+    inherit version;
+    preferLocalBuild = true;
+    dontUnpack = true;
+    dontConfigure = true;
+    dontBuild = true;
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out/node_modules/@macro-inc
+      cp -r ${muppetSource} $out/node_modules/@macro-inc/muppet
+      cp -r ${teammateSource} $out/node_modules/@macro-inc/teammate
+      cp -r ${observabilitySource} $out/node_modules/@macro-inc/observability
+      cp ${lockSource}/bun.lock $out/bun.lock
+      cp ${starterAgent}/package.json $out/template.json
+      runHook postInstall
+    '';
+  };
+in
+# The runtime: `sources` laid over `base`. `just run_local --computers
+# docker` lays them over each other the same way outside Nix
+# (`xtask_local`'s `teammate_runtime.rs`), so a TypeScript edit packs a new
+# bundle without copying the packages through the store.
+pkgs.runCommand "macro-agent-runtime-${version}"
+  {
+    passthru = { inherit base sources; };
+  }
+  ''
     mkdir -p $out
-    cp -r ${thirdParty}/node_modules $out/node_modules
-    chmod -R u+w $out/node_modules
-    mkdir -p $out/node_modules/@macro-inc/sdk
-    cp -r package.json dist $out/node_modules/@macro-inc/sdk/
-    cp -r ${muppetSource} $out/node_modules/@macro-inc/muppet
-    cp -r ${teammateSource} $out/node_modules/@macro-inc/teammate
-    cp -r ${observabilitySource} $out/node_modules/@macro-inc/observability
-    cp ${lockSource}/bun.lock $out/bun.lock
-    cp ${starterAgent}/package.json $out/template.json
-    runHook postInstall
-  '';
-}
+    cp -r ${base}/. $out/
+    chmod u+w $out $out/node_modules $out/node_modules/@macro-inc
+    cp -r ${sources}/. $out/
+  ''
