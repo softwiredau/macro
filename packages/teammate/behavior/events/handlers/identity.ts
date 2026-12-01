@@ -1,5 +1,6 @@
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import { scheduleBound } from '../../agent/origin.ts';
 import {
   type Needs,
   owner,
@@ -28,12 +29,23 @@ export const ensureIntroduction = async (
   context: Needs & {
     readonly disk: Pick<Base['disk'], 'read' | 'write' | 'exists'>;
     readonly clock: Base['clock'];
+    readonly seals: Pick<Base['seals'], 'seal'>;
+    readonly setBy: Pick<Base['setBy'], 'schedules'>;
   },
   schedules: Pick<Schedules, 'set'>
 ): Promise<void> => {
   const marker = context.join(context.state.memory(owner), introducedFile);
   if (await context.disk.exists(marker)) return;
   if ((await readIdentity(context)) === undefined) {
+    // Macro's, sealed for this schedule and request: one a run sets with
+    // this name, or other text, is nobody's.
+    await context.setBy.schedules.save(
+      introduction,
+      await context.seals.seal(
+        { principal: { kind: 'macro' }, source: { kind: 'introduce' } },
+        scheduleBound(introduction, introduce)
+      )
+    );
     const set = await schedules.set(introduction, {
       at: isoText(context.clock.now()),
       why: "A new agent's first wake: it asks its owner who it is.",

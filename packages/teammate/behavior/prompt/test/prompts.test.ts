@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { ownerFilesReason } from '../../agent/guards/owner-files.ts';
+import type { Origin } from '../../agent/origin.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
@@ -23,6 +25,44 @@ import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
+import { whoWokeYou } from '../origin.ts';
+
+/** One origin of each kind of wake, as the runtime works them out. */
+const whoWokeExamples: readonly (readonly [string, Origin])[] = [
+  [
+    'a call',
+    {
+      principal: { kind: 'owner', userId: 'macro|owner@example.com' },
+      source: { kind: 'call', callId: 'call-1' },
+    },
+  ],
+  [
+    'an access decision',
+    { principal: { kind: 'macro' }, source: { kind: 'accessDecided' } },
+  ],
+  [
+    'a first wake',
+    { principal: { kind: 'macro' }, source: { kind: 'introduce' } },
+  ],
+  [
+    'the heartbeat',
+    { principal: { kind: 'self' }, source: { kind: 'heartbeat' } },
+  ],
+  [
+    'a notice from Macro',
+    {
+      principal: { kind: 'macro' },
+      source: { kind: 'notice', noticeId: 'n1' },
+    },
+  ],
+  [
+    'an unknown event',
+    {
+      principal: { kind: 'unverified' },
+      source: { kind: 'other', event: 'mystery' },
+    },
+  ],
+];
 
 // Every prompt the agent and its side models are given, whole, for fixed
 // inputs: a wording or order change shows up as a snapshot diff in review.
@@ -72,6 +112,11 @@ const said = [
   },
 ];
 
+const senders = new Map([
+  ['macro|owner@example.com', 'owner' as const],
+  ['macro|teammate@example.com', 'member' as const],
+]);
+
 test('identity sections', () => {
   expect(unknown(undefined)).toMatchSnapshot('unknown, no name');
   expect(unknown('Ada')).toMatchSnapshot('unknown, named');
@@ -82,8 +127,12 @@ test('identity sections', () => {
 });
 
 test('wake requests', () => {
-  expect(replyPrompt(conversation, history)).toMatchSnapshot('chat reply');
-  expect(rescueTask(conversation, 'failed')).toMatchSnapshot('chat rescue');
+  expect(replyPrompt(conversation, history, senders)).toMatchSnapshot(
+    'chat reply'
+  );
+  expect(rescueTask(conversation, 'failed', senders)).toMatchSnapshot(
+    'chat rescue'
+  );
   expect(
     tickRequest({ notes: 'state/memory/shared/notes.md', repository: true })
   ).toMatchSnapshot('heartbeat tick');
@@ -265,4 +314,10 @@ test('fill', () => {
   );
   expect(() => fill('Hi {{name}}.')).toThrow('no value for {{name}}');
   expect(() => fill('Hi.', { name: 'Ada' })).toThrow('no place for name');
+});
+
+test('who woke you, and the owner-only refusal', () => {
+  for (const [name, origin] of whoWokeExamples)
+    expect(whoWokeYou(origin)).toMatchSnapshot(`who woke you: ${name}`);
+  expect(ownerFilesReason).toMatchSnapshot('owner-only files refused');
 });

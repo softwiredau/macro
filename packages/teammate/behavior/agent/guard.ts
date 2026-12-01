@@ -4,6 +4,7 @@
  * The same guards serve runs inside this process, through the SDK's hooks,
  * and Claude Code sessions outside it, through `bin/agent guard`.
  */
+import type { Origin } from './origin.ts';
 export type ToolCall = {
   /** The tool's name, e.g. `Bash`, `Write`, or an MCP tool's full name. */
   readonly tool: string;
@@ -17,6 +18,8 @@ export type ToolCall = {
     readonly name: string;
     readonly payload: unknown;
   };
+  /** Who and what woke the run, as the runtime recorded it. Absent for a session outside the agent's process. */
+  readonly origin?: Origin;
 };
 
 export type Guard = {
@@ -46,9 +49,9 @@ export const bashCommand = ({ tool, input }: ToolCall): string | undefined =>
     ? input.command
     : undefined;
 
-/** The file a Write or Edit call changes, or undefined for any other tool. */
+/** The file a Write, Edit or MultiEdit call changes, or undefined for any other tool. */
 export const editedFile = ({ tool, input }: ToolCall): string | undefined =>
-  (tool === 'Write' || tool === 'Edit') &&
+  (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit') &&
   typeof input === 'object' &&
   input !== null &&
   'file_path' in input &&

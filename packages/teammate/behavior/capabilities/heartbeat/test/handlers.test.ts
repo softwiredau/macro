@@ -10,10 +10,13 @@ import {
 } from '@macro-inc/muppet/utilities/schedules';
 import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
 import { passthrough, type Trace } from '../../../agent/claude.ts';
+import { wakeOrigins } from '../../../agent/origin.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
 import type { Base } from '../../../context/index.ts';
 import { log as makeLog } from '../../../context/log.ts';
+import { originStore } from '../../../context/origin-store.ts';
+import { seals } from '../../../context/seals.ts';
 import type { Ran, Shell } from '../../../context/shell.ts';
 import { state as makeState } from '../../../context/state.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
@@ -73,6 +76,23 @@ const setup = (trace: Trace = passthrough) => {
   const base: Base = {
     config,
     authority: { owner: () => config.owner, refresh: async () => {} },
+    principals: {
+      of: async (id) =>
+        id === config.owner
+          ? { kind: 'owner', userId: id }
+          : { kind: 'member', userId: id },
+    },
+    sealForWake: async () => undefined,
+    seals: seals(undefined),
+    origins: wakeOrigins(),
+    setBy: {
+      jobs: originStore({ disk, join, directory: 'run/origins/jobs' }),
+      schedules: originStore({
+        disk,
+        join,
+        directory: 'run/origins/schedules',
+      }),
+    },
     state,
     disk,
     files: disk,

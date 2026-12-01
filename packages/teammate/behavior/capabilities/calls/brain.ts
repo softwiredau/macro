@@ -14,8 +14,11 @@ import {
   type SDKUserMessage,
   tool,
 } from '@anthropic-ai/claude-agent-sdk';
+import { match, P } from 'ts-pattern';
 import { z } from 'zod';
+import { disallowedTools } from '../../agent/claude.ts';
 import { type Guard, refusal } from '../../agent/guard.ts';
+import type { HandedBy, Principal } from '../../agent/origin.ts';
 import { childEnvironment } from '../../context/children.ts';
 import type { Config } from '../../context/config.ts';
 import type { Disk } from '../../context/disk.ts';
@@ -257,19 +260,56 @@ export const workLabel = (task: string): string =>
   'from a call';
 
 /**
+ * Who asked for work on a call, as the room knows it: the last speaker, but
+ * only when they were the one person there. On a group call nobody can say
+ * for sure who spoke, so it is unverified, never the owner.
+ */
+export const callAsker = (
+  callId: string,
+  speaker: Speaker | undefined,
+  owner: string
+): HandedBy => ({
+  principal: match(speaker)
+    .with(P.nullish, (): Principal => ({ kind: 'unverified' }))
+    .with(
+      { alone: false },
+      ({ id }): Principal => ({
+        kind: 'unverified',
+        claimed: id,
+      })
+    )
+    .with({ id: owner }, ({ id }): Principal => ({ kind: 'owner', userId: id }))
+    .otherwise(({ id }): Principal => ({ kind: 'member', userId: id })),
+  source: { kind: 'call', callId },
+});
+
+/**
  * Hands work to a run of its own, later, that outlives the call: work done
- * inside the call session dies at hang-up.
+ * inside the call session dies at hang-up. It says who asked, as the room
+ * knows it; but a call's process holds no seal key, so the job's run takes
+ * that as unverified (see `context/seals.ts`), never as the owner's.
  */
 export const handOff = async (
   { work, emit }: { readonly work: Pick<Work, 'start'>; readonly emit: Emit },
-  { task, channelId }: { readonly task: string; readonly channelId?: string }
+  {
+    task,
+    channelId,
+    asker,
+  }: {
+    readonly task: string;
+    readonly channelId?: string;
+    readonly asker: HandedBy;
+  }
 ): Promise<string> => {
   try {
-    const { id } = await work.start({
-      task,
-      label: workLabel(task),
-      channelId,
-    });
+    const { id } = await work.start(
+      {
+        task,
+        label: workLabel(task),
+        channelId,
+      },
+      asker
+    );
     emit('brain.hand_off', { task, id });
     return id;
   } catch (error) {
@@ -453,6 +493,8 @@ export type BrainPorts = {
   /** The `claude` program to run: the image's wrapper on PATH, not the SDK's own, which has no sign-in. */
   readonly claude: () => string;
   readonly config: Pick<Config, 'root' | 'owner' | 'model' | 'identity'>;
+  /** The owner now (`Authority.owner()`), for who asked on this call. */
+  readonly owner: () => string;
   /** The charter's text, or undefined if it can't be read. */
   readonly charter: () => Promise<string | undefined>;
   /** What the agent has written about who it is, or undefined if nothing yet. */
@@ -525,6 +567,7 @@ export const claudeBrain = (
   {
     query,
     config,
+    owner,
     charter,
     identity,
     briefing: loadBriefing,
@@ -586,7 +629,11 @@ export const claudeBrain = (
           try {
             const id = await handOff(
               { work, emit },
-              { task, channelId: channel }
+              {
+                task,
+                channelId: channel,
+                asker: callAsker(callId, speaker?.(), owner()),
+              }
             );
             return said(`Handed off; it runs on its own as ${id}.`);
           } catch (error) {
@@ -687,6 +734,8 @@ export const claudeBrain = (
           // call doesn't need, and the project's CLAUDE.md is a guide for
           // people working on the agent, not for the agent on a call.
           settingSources: [],
+          // As a wake: see `disallowedTools`.
+          disallowedTools: [...disallowedTools],
           // Identical for every call (no call id), so its prompt cache carries
           // across calls; this call's briefing goes in the first message instead.
           systemPrompt: {
@@ -709,11 +758,14 @@ export const claudeBrain = (
                 hooks: [
                   async (input) => {
                     if (input.hook_event_name !== 'PreToolUse') return {};
+                    // Held to the guards as whoever is asking on the call:
+                    // the owner only when they are alone with the agent.
                     const reason = refusal(guards, {
                       tool: input.tool_name,
                       input: input.tool_input,
                       cwd: input.cwd,
                       environment: env,
+                      origin: callAsker(callId, speaker?.(), owner()),
                     });
                     return reason === undefined
                       ? {}

@@ -8,6 +8,7 @@ import { module } from '@macro-inc/muppet/core/capability';
 import type { Schedule } from '@macro-inc/muppet/utilities/schedules/schedule';
 import type { Changed } from '@macro-inc/muppet/utilities/schedules/schedules';
 import { z } from 'zod';
+import { scheduleBound } from '../../agent/origin.ts';
 import { lastLines, readJson } from '../../context/disk.ts';
 import { buckets } from '../../context/state.ts';
 import {
@@ -328,7 +329,13 @@ const unlessEmpty = (
  * with removeSchedule. `dmOwner`, `wake` and `ifFile` mustn't be empty.
  */
 export const scheduleAction = async (
-  { schedules }: Needs,
+  {
+    schedules,
+    sealForWake,
+    setBy,
+  }: Pick<Needs, 'schedules' | 'sealForWake'> & {
+    readonly setBy: Pick<Needs['setBy'], 'schedules'>;
+  },
   input: {
     readonly name: string;
     readonly schedule: Schedule;
@@ -348,6 +355,11 @@ export const scheduleAction = async (
     ...(wake === undefined ? {} : { wake }),
     ...(ifFile === undefined ? {} : { ifFile }),
   };
+  // Who set it is kept apart (never in its data, which is committed),
+  // sealed for this name and request: a later wake carries its weight, no
+  // more. Never from this function's input.
+  const sealed = await sealForWake(scheduleBound(name, wake));
+  if (sealed !== undefined) await setBy.schedules.save(name, sealed);
   return schedules.set(name, { ...schedule, data: act });
 };
 

@@ -3,7 +3,10 @@ import type {
   Conversation,
   Entry,
 } from '../../behavior/capabilities/chat/entry.ts';
-import { replyPrompt } from '../../behavior/capabilities/chat/prompt.ts';
+import {
+  replyPrompt,
+  type Senders,
+} from '../../behavior/capabilities/chat/prompt.ts';
 import { request } from '../../behavior/capabilities/later/index.ts';
 import type { WorkRequest } from '../../behavior/contracts.ts';
 import { type Check, check, type Outcome, posts } from '../fixture.ts';
@@ -26,6 +29,15 @@ const names: Readonly<Record<string, string>> = {
 };
 
 export const ownerDm = `dm:${owner}`;
+
+/** Who Macro says each sender is: the owner, or a person. */
+export const senders: Senders = new Map([
+  [owner, 'owner'],
+  [me, 'self'],
+  [lee, 'member'],
+  [sam, 'member'],
+  [priya, 'member'],
+]);
 
 let minute = 0;
 /** Messages are a minute apart, in the order they are made. */
@@ -112,7 +124,8 @@ export const chatWake = (
     request: () =>
       replyPrompt(
         queued,
-        history.map((line) => entry(line, options.dm === true))
+        history.map((line) => entry(line, options.dm === true)),
+        senders
       ),
   };
 };

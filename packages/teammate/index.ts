@@ -26,6 +26,7 @@ import {
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { originOf, wakeTokenVariable } from './behavior/agent/origin.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
@@ -36,6 +37,8 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { tick } from './behavior/capabilities/heartbeat/schedules.ts';
+import { pollSchedule } from './behavior/capabilities/secrets/config.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -78,6 +81,9 @@ const built = orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
+
+/** Each running wake's origin, for the processes of its scripts. */
+const { origins } = base;
 
 /** The files `cli.ts run` tells its launcher through: the last good HEAD, and the restart marker. */
 export const launcherFiles = (): RunFiles => orExit(runFiles(process.env));
@@ -162,6 +168,18 @@ const load = loader({
   load: (path) => import(path),
 });
 
+/**
+ * A script's process is told its wake's token, so work it hands over is
+ * sealed with who asked (by this process, `context/origin-seal.ts`) and can
+ * claim no more.
+ */
+const scriptOrigin = (
+  wakeId: string | undefined
+): Readonly<Record<string, string>> => {
+  const token = wakeId === undefined ? undefined : origins.tokenOf(wakeId);
+  return token === undefined ? {} : { [wakeTokenVariable]: token };
+};
+
 // A script the agent writes runs in a process of its own, with none of this
 // one's environment or credentials: `cli.ts exec`, which type-checks it the
 // same way, and reaches Macro through this process's relay. Each script that
@@ -193,6 +211,7 @@ export const scripts: Scripts = {
               ...(await wiring.relayed()),
               ...launcher,
               ...(wakeId === undefined ? {} : { [wakeVariable]: wakeId }),
+              ...scriptOrigin(wakeId),
               ...(parent === undefined
                 ? {}
                 : { [traceparentVariable]: parent }),
@@ -286,6 +305,14 @@ const claudeAgent = agentClaude({
     const channelId = conversationChannel(event);
     if (channelId !== undefined) await replyRuns.replying(id, channelId);
   },
+  origin: (event) =>
+    originOf(event, {
+      principals: base.principals,
+      schedules: { tick, accessPoll: pollSchedule },
+      seals: base.seals,
+      scheduleOrigins: base.setBy.schedules,
+    }),
+  origins,
   trace,
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already.

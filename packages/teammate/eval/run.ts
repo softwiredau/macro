@@ -10,7 +10,9 @@ import { systemPromptFor } from '@macro-inc/muppet/runtimes/pieces';
 import type { Trace } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
 import { guards as realGuards } from '../behavior/agent/guards/index.ts';
+import { originOf, principals } from '../behavior/agent/origin.ts';
 import { profile } from '../behavior/agent/profile.ts';
+import { tick } from '../behavior/capabilities/heartbeat/schedules.ts';
 import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import {
   givenName,
@@ -19,7 +21,9 @@ import {
 import tasksText from '../behavior/capabilities/later/handed.md' with {
   type: 'text',
 };
+import { pollSchedule } from '../behavior/capabilities/secrets/config.ts';
 import { noIdentity } from '../behavior/context/identity.ts';
+import { seals } from '../behavior/context/seals.ts';
 import { charter } from '../behavior/prompt/charter.ts';
 import { fill } from '../behavior/prompt/fill.ts';
 import { type Arm, emptyMeter, type Meter } from './arms.ts';
@@ -325,6 +329,21 @@ export const runOnce = async (
       trace: metering(meter),
       wakeId: () => Bun.randomUUIDv7(),
       meter,
+      // As the live agent: the seed's owner is the owner, nobody is an agent.
+      origin: (event) =>
+        originOf(event, {
+          principals: principals({
+            owner: () => fixture.seed.owner,
+            me: fixture.seed.me,
+            isAgent: async () => false,
+            clock: { now: () => Temporal.Now.instant() },
+            failed: () => undefined,
+          }),
+          schedules: { tick, accessPoll: pollSchedule },
+          // Nothing in a fixture was set earlier: no seals, no stored origins.
+          seals: seals(undefined),
+          scheduleOrigins: { read: async () => undefined },
+        }),
     });
     if ('unavailable' in brain)
       return {

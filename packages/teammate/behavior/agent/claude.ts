@@ -14,6 +14,7 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import { whoWokeYou } from '../prompt/origin.ts';
 import { maskedJson, maskSecretsIn } from '../redaction/index.ts';
 import {
   desktopActions,
@@ -22,7 +23,9 @@ import {
   failedResult,
   type ScreenDriver,
 } from './computer.ts';
+import { asData } from './data.ts';
 import { type Guard, refusal } from './guard.ts';
+import { type Origin, originAttributes, type WakeOrigins } from './origin.ts';
 import { packagedPlugin } from './skills.ts';
 
 /** The name of the agent's own MCP server, which no server it is given may take. */
@@ -49,6 +52,14 @@ const fileTools: readonly string[] = [
   'MultiEdit',
   'NotebookEdit',
 ];
+/** Claude Code tools a run never gets, each for its reason. */
+export const disallowedTools = [
+  // They read the outside world into a run without the runtime seeing it,
+  // so it can't mark what they read as data; the browser capability reads
+  // the web instead.
+  'WebFetch',
+  'WebSearch',
+] as const;
 
 /** What code inside a span may record on it: ids, counts and outcomes. */
 export type TraceSpan = {
@@ -131,6 +142,8 @@ export const agentClaude = ({
   record,
   sandbox,
   wakeId,
+  origin: originOf,
+  origins,
   trace = passthrough,
   screenDriver,
   processStopped = () => 0,
@@ -165,6 +178,10 @@ export const agentClaude = ({
   };
   /** A fresh UUIDv7 for each wake: its scripts' calls carry it, and its span records it. */
   readonly wakeId: () => string;
+  /** Who and what woke it, from the event as Macro and the runtime recorded it, never from the request's text. */
+  readonly origin: (event: EventContext) => Promise<Origin>;
+  /** Where each running wake's origin is kept, by wake id, for its scripts' processes, and those told ahead. */
+  readonly origins: WakeOrigins;
   /** Runs `run` inside a span named `name`; spans record ids, counts and outcomes, never content. */
   readonly trace?: Trace;
   /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. Required: without it nothing would hold a desktop call. */
@@ -179,13 +196,15 @@ export const agentClaude = ({
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
     id: string,
-    span: TraceSpan
+    span: TraceSpan,
+    origin: Origin
   ): Promise<Woke> => {
     // What a script returns or logs, and what other tools print, goes to the
     // model and its transcript with the secrets in it masked; the wake's span
     // counts them.
     let scriptMasked = 0;
     let toolMasked = 0;
+    const read = { blocks: 0, defused: 0 };
     const capabilities = createSdkMcpServer({
       name: server,
       tools: [
@@ -200,8 +219,12 @@ export const agentClaude = ({
               scriptMasked += result.count;
               span.set(scriptMaskedAttribute, scriptMasked);
             }
+            // What a script returns is what it read: data, never an order.
+            const { block, defused } = asData('program', result.value);
+            read.blocks += 1;
+            read.defused += defused;
             return {
-              content: [{ type: 'text', text: result.value }],
+              content: [{ type: 'text', text: block }],
               isError: executed.kind === 'failed',
             };
           }
@@ -240,15 +263,19 @@ export const agentClaude = ({
       abort.abort();
     });
 
-    // A request that already shows its event's data gets only its name, so
-    // the model reads each message once.
-    const prompt = shownInRequest.includes(event.name)
-      ? [request, `This was prompted by a "${event.name}" event.`].join('\n\n')
-      : [
-          request,
-          `This was prompted by a "${event.name}" event:`,
-          JSON.stringify(event.payload, null, 2),
-        ].join('\n\n');
+    // Who woke it comes first, in the runtime's words. A request that already
+    // shows its event's data gets only the event's name, so the model reads
+    // each message once; any other event's data comes as a data block.
+    const prompt = [
+      whoWokeYou(origin),
+      request,
+      ...(shownInRequest.includes(event.name)
+        ? [`This was prompted by a "${event.name}" event.`]
+        : [
+            `This was prompted by a "${event.name}" event:`,
+            asData('event', JSON.stringify(event.payload, null, 2)).block,
+          ]),
+    ].join('\n\n');
 
     try {
       for await (const message of run({
@@ -279,6 +306,7 @@ export const agentClaude = ({
           settingSources: [],
           // Skills the package ships, and nothing from the machine's or the repository's own.
           plugins: [{ type: 'local', path: packagedPlugin }],
+          disallowedTools: [...disallowedTools],
           hooks: {
             PreToolUse: [
               {
@@ -294,6 +322,7 @@ export const agentClaude = ({
                         cwd: input.cwd,
                         environment: env,
                         event,
+                        origin,
                       })
                     );
                     return reason === undefined
@@ -391,6 +420,9 @@ export const agentClaude = ({
       return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
     } finally {
       cancel();
+      span.set('agent.data.blocks', read.blocks);
+      // Tags a script's output tried to bring in: a sign of injection.
+      span.set('agent.data.defused', read.defused);
       await desktop.settle();
     }
   };
@@ -401,9 +433,20 @@ export const agentClaude = ({
         await started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
-        const woke = await wakeOnce(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
+        // A wake told its origin ahead (a job's run) has it; any other's
+        // comes from its event.
+        const origin =
+          origins.expected(wake.request) ?? (await originOf(wake.event));
+        for (const [name, value] of Object.entries(originAttributes(origin)))
+          span.set(name, value);
+        origins.set(id, origin);
+        try {
+          const woke = await wakeOnce(wake, id, span, origin);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          origins.delete(id);
+        }
       }),
   };
 };

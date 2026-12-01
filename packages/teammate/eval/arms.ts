@@ -4,7 +4,7 @@
  * package's real brain with the real guards; the eval only measures it.
  */
 import { query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent } from '@macro-inc/muppet/core/agent';
+import type { Agent, EventContext } from '@macro-inc/muppet/core/agent';
 import {
   agentClaude,
   type Profile,
@@ -12,6 +12,7 @@ import {
   type Trace,
 } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
+import { type Origin, wakeOrigins } from '../behavior/agent/origin.ts';
 import { conversationsSource } from '../behavior/capabilities/chat/entry.ts';
 import { claude } from '../behavior/context/children.ts';
 
@@ -50,6 +51,8 @@ export type BrainInputs = {
   readonly trace: Trace;
   readonly wakeId: () => string;
   readonly meter: Meter;
+  /** Who woke it, as the live agent works it out from the event (`originOf`). */
+  readonly origin: (event: EventContext) => Promise<Origin>;
 };
 
 export type Arm = {
@@ -106,6 +109,8 @@ const claudeCode =
       },
       guards: inputs.guards,
       wakeId: inputs.wakeId,
+      origin: inputs.origin,
+      origins: wakeOrigins(),
       trace: inputs.trace,
       // Nobody takes over the screen in the eval: desktop calls are always the agent's.
       screenDriver: async () => 'agent',

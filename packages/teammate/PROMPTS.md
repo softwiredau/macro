@@ -15,6 +15,11 @@ Status: **stack open, all four merge together** (no merges by workers).
 | 4 | next | agreed wording fixes (part 2 list), each as a snapshot diff | todo |
 | — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks; repo `teammate` version vs runtime check; optional: own capabilities out of the key-holding process | listed |
 
+Stacked on it: "Verified sender; text is never an order" (branches
+`wolf/teammate-sender-*`): every wake's origin, data blocks, sealed
+hand-overs, the owner-files guard and the red-team eval
+(`test/injection-live.ts`).
+
 Open decision: an agent's own capabilities run in its key-holding process, the same trust as when it edited its whole repository; `land` is their gate.
 
 Bead mac-goz5.11. Code-side copy: `packages/teammate/PROMPTS.md`. Sizes are rough: words ×
@@ -25,13 +30,13 @@ Bead mac-goz5.11. Code-side copy: `packages/teammate/PROMPTS.md`. Sizes are roug
 ### The main wake (chat, heartbeat, schedules, tasks, first wake)
 
 Every non-call wake is one Claude Agent SDK `query`
-(`behavior/agent/claude.ts:201`). It gets:
+(`behavior/agent/claude.ts:247`). It gets:
 
 **System prompt**, in this order:
 
 | # | Piece | Source | Owner | ~tokens |
 |---|---|---|---|---|
-| 1 | Claude Code's own preset prompt + its built-in tools | `claude.ts:220` (`preset: 'claude_code'`) | Anthropic | large, unmeasured |
+| 1 | Claude Code's own preset prompt + its built-in tools | `claude.ts:268` (`preset: 'claude_code'`) | Anthropic | large, unmeasured |
 | 2 | `# How you run`: events, code mode, "your behavior is code you own", state, judgement | `muppet/core/prompt.ts:5`, joined by `muppet/runtimes/pieces.ts:55` | muppet (ships with the image) | 1,100 |
 | 3 | `## Your scripts`: how a script's `main` starts | `pieces.ts:61` | muppet | 50 |
 | 4 | `## Your catalog`: one line per capability | `pieces.ts:62`, `muppet/core/code.ts:245` | each `capabilities/*/index.ts` | _measuring_ |
@@ -45,12 +50,18 @@ Every non-call wake is one Claude Agent SDK `query`
 (`behavior/index.ts:96–118`); they are recomputed every wake, so they also
 break the prompt cache after the charter.
 
-**User message** (`claude.ts:194`): the wake's request, then
-`This was prompted by a "<event>" event:` and the event payload as JSON.
+**User message** (`claude.ts`): "Who woke you" (`prompt/origin.ts`, worded
+from the wake's origin, which the runtime works out from the event:
+`agent/origin.ts`), then the wake's request, then the event's name. An
+event whose request already shows its data (a reply's messages,
+`shownInRequest`) gets nothing more; any other event's payload comes as a
+`<data kind="event">` block. What a `RunCapabilityScript` returns comes back as a `<data
+kind="program">` block (`agent/data.ts`), and Claude Code's `WebFetch` and
+`WebSearch` are off, because their output can't be marked.
 
 **Tools**: Claude Code's built-ins, `RunCapabilityScript` and
-`DescribeCapabilities` (an in-process MCP server, `claude.ts:147`; their
-descriptions are at `:152,:164`), and the image's stdio MCP servers
+`DescribeCapabilities` (an in-process MCP server, `claude.ts:177`; their
+descriptions are at `:181,:200`), and the image's stdio MCP servers
 (`computer-use-linux`, `nix/macro-box/_agent.nix:150`, its own tool docs).
 Per-function docs reach the model only on demand, through
 `DescribeCapabilities` (doc comments + signatures).
@@ -59,30 +70,30 @@ Per-function docs reach the model only on demand, through
 
 | Wake | Event | Request text | Source | ~tokens (fixed part) |
 |---|---|---|---|---|
-| Chat message(s) | `conversations` | `replyRequest` (decide, talk-only, failures, wording, attachments/email, calls, people, authority, relevance screen, final reply = log) + "Messages to consider" + "Recent history" | `capabilities/chat/prompt.ts:10,41`; called `events/handlers/chat.ts:136` | 950 + messages + history |
-| Unanswered rescue | a job (digest) | `rescueTask`, wrapped as a task (below) | `chat/prompt.ts:52`, `events/handlers/later.ts:15` | 60 + messages |
+| Chat message(s) | `conversations` | `replyRequest` (decide, talk-only, failures, wording, attachments/email, calls, people, authority, relevance screen, final reply = log) + "Messages to consider" + "Recent history" | `capabilities/chat/prompt.ts:15,52`; called `events/handlers/chat.ts:136` | 950 + messages + history |
+| Unanswered rescue | a job (digest) | `rescueTask`, wrapped as a task (below) | `chat/prompt.ts:70`, `events/handlers/later.ts` | 60 + messages |
 | Heartbeat tick | `schedules` | `tickRequest` (notes path, snapshot rules, repo conflict + tracked-file recipes) + snapshot + diff | `capabilities/heartbeat/prompt.ts:6`, `heartbeat/live.ts:320`, `heartbeat/tick.ts:192` | 400 + snapshot |
 | Handed-over task (`doLater`, call `hand_off`) | the job runner (`digests`, `started`, `messages`) | "You handed yourself this task earlier…" + task + where to report; on a later run, what was reported and the answer (`jobs/reports.ts` `runRequest`) | `capabilities/later/index.ts:76` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
 
-Note: a chat wake's event payload is the conversation itself, so the
-messages appear twice in the user message: once in "Messages to consider"
-(without `traceparent`), and again in the event JSON (with it).
+A chat wake's messages are a JSON line each of what Macro recorded, then
+the text as a `<data kind="message">` block whose `sender` (owner, member,
+agent, unverified) is who Macro says sent it.
 
 ### Calls (voice)
 
-A call is a separate Claude Agent SDK session (`capabilities/calls/brain.ts:696`),
+A call is a separate Claude Agent SDK session (`capabilities/calls/brain.ts:722`),
 not a wake:
 
 | # | Piece | Source |
 |---|---|---|
-| 1 | Claude Code preset prompt | `brain.ts:713` |
+| 1 | Claude Code preset prompt | `brain.ts:743` |
 | 2 | Call rules: "You are {name}, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off, hang_up, place_call (~500 tokens) | `brain.ts:121` |
 | 3 | `# Who you are` + raw `identity.md` (nothing when unwritten: no "ask your owner" text); since #12659 the wake's own known/unknown identity text | `brain.ts:167` |
 | 4 | `# Your charter (AGENT.md)` + the whole charter; since #12659 the composed charter under its own heading | `brain.ts:170` |
-| — | `settingSources: ['project']`, so Claude Code also loads the repo's `CLAUDE.md` → `AGENTS.md` (the developer guide: "you are working on the agent"); since #12659 no setting sources | `brain.ts:706` |
+| — | `settingSources: ['project']`, so Claude Code also loads the repo's `CLAUDE.md` → `AGENTS.md` (the developer guide: "you are working on the agent"); since #12659 no setting sources | `brain.ts:736` |
 | user | First message: briefing (from a `bin/agent` command) + this call; then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:201,243,84` |
 
 No muppet framework, no catalog, no tasks-in-flight; capabilities are
@@ -100,7 +111,7 @@ Paths under `behavior/capabilities/`.
 | People card (into chat wakes) | `people/card.ts:83`, `people/rules.ts:294–350` | main wake | 300 | How you feel about them; keep it secret; owner's orders are orders |
 | Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | `claude -p`, `claude-sonnet-5-5`, **full Claude Code CLI prompt** (`calls/context/ledgers.ts:128`) | 200 + charter | Join only if useful; unsure = no |
 | Leave this call for an ask? | `calls/asks.ts:148` | same `claude -p` | 215 | Switch only if clearly more important; "urgent" counts for nothing |
-| Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
+| Call brain tools | `calls/brain.ts:606–696`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
 | Skill subgoal step (Claude path) | `skills/subgoal.md`, question `skills/subgoal.ts` `question` | Agent SDK, `claude-haiku-4-5-20251001`, no tools (`skills/config.ts`) | 230 | Pick one action on an element that is on the page as JSON, or say done or hand back; never type a password or code |
 | Skill field finder | `skills/locate.md` | same | 75 | Which ref fits "the password field", as JSON |
 | Skill routing | `skills/routing.ts` `questionOf` (one per skill that is on, against the wake's request) | Macro `ai.decide`, 1 s deadline, yes ≥ 0.8, at most 2 | 10 + the skill's "use when" | Would this skill help do what the request asks? |
@@ -157,7 +168,7 @@ Paths under `behavior/capabilities/`.
 
 **Claude-Code-specific** (blocks a move to Pi or another provider)
 
-- `preset: 'claude_code'` in both `claude.ts:220` and `brain.ts:713`: the
+- `preset: 'claude_code'` in both `claude.ts:268` and `brain.ts:743`: the
   base prompt and tool set are Claude Code's.
 - Tool names `RunCapabilityScript`/`DescribeCapabilities` are written into
   muppet's framework prose but defined in `claude.ts`.
@@ -170,8 +181,11 @@ Paths under `behavior/capabilities/`.
 
 **Prose that should be code**
 
-- Owner-only orders: prose compares `sender_id` (`chat/prompt.ts:28`); nothing
-  enforces it.
+- Owner-only orders: the runtime now says who sent each message (`sender`
+  on its data block) and who woke the run (`agent/origin.ts`, sealed when
+  handed over); the rule itself is still prose (`charter/trust.md`), except
+  that the `owner-files` guard refuses writes to `AGENT.md` and
+  `agent.json` in a run that isn't the owner's.
 - "Never skip a DM or mention" and "one message per reply": checkable after
   the run (the chat handler already knows what was posted).
 - Mention markup recipe (`AGENT.md:84–89`): a `mention()` helper would remove
@@ -189,7 +203,7 @@ constraint; ✗ = must move)
 | ✗ | Screen take-over / hand-back notices, `<macro-runtime-notice>{json}</macro-runtime-notice>` spliced into the last user message | `services/agent_harness_service/src/anthropic_gateway/screen_notices.rs` (gateway rewrites the Anthropic request) | main-loop requests while a person drives; never explained anywhere in the starter agent | the starter agent asks for pending notices (an API call, or an event source) and words them itself; the gateway stops rewriting requests. Interim: at least explain the tag in the starter agent |
 | ✗ | `computer-use-linux` MCP server and its tool descriptions | `nix/macro-box/_agent.nix:150` (`MUPPET_MCP_SERVERS_JSON`) | every wake's tool list | the starter agent declares the servers it uses (image only provides the binary); tool docs it can't change stay the tool's, but how and when to use them goes in the starter agent's browser/computer prompt (#12503 already writes that) |
 | ? | Image Claude skills (`nix/macro-box/skills/*/SKILL.md`, ~690 words) | `_guest.nix:83` → `/home/macro/.claude/skills` | probably never (agent HOME differs, `settingSources` empty); to confirm | delete for teammates, or move what's useful into `prompts/` |
-| ~ | Claude Code preset system prompt and built-in tool docs | `claude.ts:220`, `brain.ts:713` | every wake and call | the brain adapter's own base, not ours; keep it out of our composition so a Pi brain gets the same starter-agent prompt with its own base |
+| ~ | Claude Code preset system prompt and built-in tool docs | `claude.ts:268`, `brain.ts:743` | every wake and call | the brain adapter's own base, not ours; keep it out of our composition so a Pi brain gets the same starter-agent prompt with its own base |
 | ✓ | Call briefing (`bin/agent` output) | starter agent | calls | already in the starter agent |
 
 **How changes reach existing teammates: they don't.** `crates/agent_git`
