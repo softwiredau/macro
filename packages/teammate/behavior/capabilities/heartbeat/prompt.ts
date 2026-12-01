@@ -1,5 +1,6 @@
 import { fill } from '../../prompt/fill.ts';
 import repositoryText from './repository.md' with { type: 'text' };
+import stuckText from './stuck.md' with { type: 'text' };
 import tickText from './tick.md' with { type: 'text' };
 
 /**
@@ -20,3 +21,14 @@ export const tickRequest = ({
     notes,
     repository: repository ? `${fill(repositoryText)}\n\n` : '',
   });
+
+/**
+ * What the agent is asked when only stale work woke it (`stuck.ts`): a
+ * short check that stands alone, with the stuck section after it.
+ */
+export const stuckRequest = ({
+  notes,
+}: {
+  /** The agent's notes, in its shared memory. */
+  readonly notes: string;
+}): string => fill(stuckText, { notes });

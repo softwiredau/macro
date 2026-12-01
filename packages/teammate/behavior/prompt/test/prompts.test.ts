@@ -8,7 +8,10 @@ import {
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
 import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
-import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
+import {
+  stuckRequest,
+  tickRequest,
+} from '../../capabilities/heartbeat/prompt.ts';
 import {
   introduce,
   known,
@@ -92,6 +95,9 @@ test('wake requests', () => {
   expect(
     tickRequest({ notes: 'state/memory/shared/notes.md', repository: false })
   ).toMatchSnapshot('heartbeat tick, repository fine');
+  expect(
+    stuckRequest({ notes: 'state/memory/shared/notes.md' })
+  ).toMatchSnapshot('heartbeat stuck check');
   expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },
