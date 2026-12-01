@@ -67,10 +67,11 @@ export const repositoryOf = (context: Needs): Repository => {
   // Commits are the agent's own whether or not it has a GitHub account: its
   // name and email come from its settings. The remote authenticates through
   // the credential helper its supervisor set up, never a token here.
-  const git: Repository['git'] = async (args, { cwd } = {}) =>
+  const git: Repository['git'] = async (args, { cwd, env } = {}) =>
     context.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
       env: {
         ...(await context.environment()),
+        ...env,
         GIT_AUTHOR_NAME: config.identity.name,
         GIT_AUTHOR_EMAIL: config.identity.email,
         GIT_COMMITTER_NAME: config.identity.name,
