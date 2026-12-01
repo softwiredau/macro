@@ -8,7 +8,12 @@ import {
   memoryStore,
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
-import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
+import {
+  budgeted,
+  fileLedger,
+  fileMonthlyTold,
+  recordSpend,
+} from '../../../agent/budget.ts';
 import { passthrough, type Trace } from '../../../agent/claude.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
@@ -276,6 +281,14 @@ test('a wake refused for the budget tells the owner once, and commits nothing', 
     caps: { perDayUsd: 1 },
     clock,
     timeZone: 'UTC',
+    // The daily cap refuses first: the month is never read.
+    monthly: {
+      read: async () => ({ outcome: 'unreachable', error: 'unused' }),
+      told: fileMonthlyTold({ disk, join, directory: '/budget' }),
+      tell: async () => undefined,
+      log: async () => undefined,
+      trace: passthrough,
+    },
   });
   const refusals = await Promise.all(
     [0, 1].map(async () => {

@@ -8,11 +8,20 @@
  * a day can end over its cap by at most what the runs in flight spend, each
  * held to the per-run cap. A run that times out reports no cost and is not in
  * the ledger.
+ *
+ * Macro also holds the agent to monthly spending limits, its own and its
+ * team's, measured by the harness on its usage at API prices. The agent says so itself,
+ * in its owner's DM, once each: at 80% of a limit, and when one is reached.
+ * At a limit the work in hand finishes (the harness lets a running wake go
+ * on) and no new wake starts until the month resets or a limit is raised.
  */
 import type { Agent, Woke } from '@macro-inc/muppet/core/agent';
 import { type Clock, isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { type Disk, jsonLine, parseLines } from '../context/disk.ts';
+import { type Answer, failure } from '../context/harness.ts';
+import type { AtLimit, MonthlyBudget } from './billing.ts';
+import type { Trace } from './claude.ts';
 
 export type Caps = {
   /** No run spends more than this, whatever its profile allows. */
@@ -141,10 +150,126 @@ export const budgetRefused = (error: string): boolean =>
 export const budgetNotice = (error: string): string | undefined =>
   error.startsWith(noticePrefix) ? error.slice(noticePrefix.length) : undefined;
 
+/** What the owner was last told of a month's limits: one line, once. */
+export const Told = z.object({
+  resetsOn: z.iso.date(),
+  scope: z.enum(['teammate', 'team']),
+  state: z.enum(['heads_up', 'reached']),
+});
+export type Told = z.infer<typeof Told>;
+
+/** The monthly limits, as the agent reads and reports them. */
+export type MonthlyLimits = {
+  /** The month against its limits, as the harness answers. */
+  readonly read: () => Promise<Answer<MonthlyBudget>>;
+  /** What the owner was last told, so a restart doesn't tell them again; none once under the limits again. */
+  readonly told: {
+    readonly read: () => Promise<Told | undefined>;
+    readonly write: (told: Told) => Promise<void>;
+    readonly clear: () => Promise<void>;
+  };
+  /** Say something in the owner's DM. */
+  readonly tell: (text: string) => Promise<void>;
+  /** Where a failure to read the month or send a line is logged. */
+  readonly log: (entry: object) => Promise<void>;
+  /** Spans: the check records its outcome, never the line. */
+  readonly trace: Trace;
+};
+
+/** The file the monthly limits' `told` is kept in, beside the daily cap's. */
+const monthlyToldFile = 'told-monthly';
+
+/** `told` as a file in `directory` (the budget's `run` bucket): bookkeeping, like the daily cap's. */
+export const fileMonthlyTold = ({
+  disk,
+  join,
+  directory,
+}: {
+  readonly disk: Pick<Disk, 'read' | 'write' | 'remove'>;
+  readonly join: (...parts: readonly string[]) => string;
+  readonly directory: string;
+}): MonthlyLimits['told'] => {
+  const path = join(directory, monthlyToldFile);
+  return {
+    read: async () => parseLines(Told, await disk.read(path)).at(-1),
+    write: (told) => disk.write(path, jsonLine(told)),
+    clear: () => disk.remove(path),
+  };
+};
+
+/** How long a wake waits for a limit's line to send before going on. */
+const tellTimeoutMs = 10_000;
+
+/** How sending a line went: sent, failed, or out of time. */
+type Sending =
+  | { readonly outcome: 'sent' }
+  | { readonly outcome: 'failed'; readonly error: string }
+  | { readonly outcome: 'timed_out' };
+
+/** `sending`, waited on for at most `ms`. */
+const within = (ms: number, sending: Promise<void>): Promise<Sending> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ outcome: 'timed_out' }), ms);
+    sending.then(
+      () => {
+        clearTimeout(timer);
+        resolve({ outcome: 'sent' });
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        resolve({
+          outcome: 'failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        });
+      }
+    );
+  });
+
+/** US cents as the owner reads them; spend is only ever in US dollars. */
+const usd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+});
+const money = (cents: number): string => usd.format(cents / 100);
+
+const resetDay = (resetsOn: string): string =>
+  Temporal.PlainDate.from(resetsOn).toLocaleString('en-US', {
+    month: 'long',
+    day: 'numeric',
+  });
+
+/** Whose limit it is, as the agent says it. */
+const limitName = (budget: AtLimit): string =>
+  budget.scope === 'team'
+    ? "the team's monthly limit for agents"
+    : "this month's limit";
+
+/** The agent's line to its owner at 80% of a limit. */
+export const headsUpLine = (budget: AtLimit): string =>
+  `I'm at 80% of ${limitName(budget)} (${money(budget.spentMinor)} of ${money(budget.limitMinor)}). I'll keep working; if I reach it, I'll finish what I'm on and hold new work until ${resetDay(budget.resetsOn)}, or until the limit is raised in Costs.`;
+
+/** The agent's line to its owner when a limit is reached. */
+export const reachedLine = (budget: AtLimit): string =>
+  `I've reached ${limitName(budget)} of ${money(budget.limitMinor)}. I finished what I was working on; new asks wait until ${resetDay(budget.resetsOn)}, or until the limit is raised in Costs.`;
+
+/** What telling the owner of `budget` is kept as. */
+const toldOf = (budget: AtLimit): Told => ({
+  resetsOn: budget.resetsOn,
+  scope: budget.scope,
+  state: budget.state,
+});
+const sameTold = (a: Told | undefined, b: Told): boolean =>
+  a !== undefined &&
+  a.resetsOn === b.resetsOn &&
+  a.scope === b.scope &&
+  a.state === b.state;
+
 /**
- * The agent, held to the daily cap. A wake on a day that has spent the cap
- * isn't started: it fails, so the runtime fires `hooks.failed`, and only the
- * first such failure of the day carries a `budgetNotice`.
+ * The agent, held to the daily cap and its monthly limits. A wake on a day
+ * that has spent the cap, or in a month at a limit, isn't started: it fails,
+ * so the runtime fires `hooks.failed`; only the daily cap's first failure of
+ * the day carries a `budgetNotice`. The monthly limits' lines go to the
+ * owner directly, once each: at 80% (the wake goes ahead) and at the limit.
  */
 export const budgeted = ({
   agent,
@@ -152,19 +277,62 @@ export const budgeted = ({
   caps,
   clock,
   timeZone,
+  monthly,
 }: {
   readonly agent: Agent;
   readonly ledger: Ledger;
   readonly caps: Pick<Caps, 'perDayUsd'>;
   readonly clock: Pick<Clock, 'now'>;
   readonly timeZone: string;
+  readonly monthly: MonthlyLimits;
 }): Agent => {
   // One check at a time, so two wakes refused together don't both tell the owner.
   let checking: Promise<unknown> = Promise.resolve();
+  const monthlyRefusal = (): Promise<Woke | undefined> =>
+    monthly.trace('teammate.budget.check', async (span) => {
+      const read = await monthly.read();
+      span.set('budget.read', read.outcome);
+      if (read.outcome !== 'answered') {
+        // The harness's own cap still holds; the wake goes ahead.
+        await monthly.log({ monthly_budget: 'unread', ...failure(read) });
+        return undefined;
+      }
+      const budget = read.value;
+      span.set('budget.state', budget.state);
+      const told = await monthly.told.read();
+      if (budget.state === 'open') {
+        // Under its limits again (raised, or a new month): the next 80% or
+        // limit is news.
+        if (told !== undefined) await monthly.told.clear();
+        return undefined;
+      }
+      span.set('budget.scope', budget.scope);
+      const now = toldOf(budget);
+      if (sameTold(told, now)) span.set('budget.told', 'already');
+      else {
+        // Told first, kept after: a line that didn't send in time is tried
+        // again on the next wake. It never holds a wake up for long.
+        const line =
+          budget.state === 'heads_up'
+            ? headsUpLine(budget)
+            : reachedLine(budget);
+        const sent = await within(tellTimeoutMs, monthly.tell(line));
+        span.set('budget.told', sent.outcome);
+        if (sent.outcome === 'sent') await monthly.told.write(now);
+        else await monthly.log({ monthly_budget_line: budget.state, ...sent });
+      }
+      if (budget.state === 'heads_up') return undefined;
+      // At a limit no new wake starts; the owner hears it from the line
+      // above, so the refusal itself is quiet.
+      return {
+        kind: 'failed',
+        error: `${repeatPrefix}${reachedLine(budget)}`,
+      };
+    });
   const refusal = async (): Promise<Woke | undefined> => {
     const day = dayAt(clock.now(), timeZone);
     const spent = await ledger.spent(day);
-    if (spent < caps.perDayUsd) return undefined;
+    if (spent < caps.perDayUsd) return monthlyRefusal();
     const why = `I've spent ${dollars(spent)} today, which reaches my daily cap of ${dollars(caps.perDayUsd)} (budgetUsdPerDay in agent.json), so I won't wake again until midnight (${timeZone}).`;
     if ((await ledger.told.read()) === day.toString())
       return { kind: 'failed', error: `${repeatPrefix}${why}` };

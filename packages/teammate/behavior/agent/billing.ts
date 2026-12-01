@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import {
+  type Answer,
   askHarness,
   type HarnessPorts,
   wakeHeader,
@@ -65,4 +66,65 @@ export const finishWake = (
         : answer;
     span.set('outcome', finished.outcome);
     return finished;
+  });
+
+const budgetRoute = 'brain/teammate/budget';
+
+/** Which limit a month is measured against (`BudgetScope`, snake_case). */
+const BudgetScope = z.enum(['teammate', 'team']);
+
+const month = {
+  spentMinor: z.number().int().nonnegative(),
+  // Spend is counted only in US dollars (`CURRENCY` in crates/teammate_billing).
+  currency: z.literal('USD'),
+  resetsOn: z.iso.date(),
+};
+
+/** At 80% of a limit or at it: that limit is always named. */
+const atLimit = <State extends 'heads_up' | 'reached'>(state: State) =>
+  z.object({
+    state: z.literal(state),
+    scope: BudgetScope,
+    limitMinor: z.number().int().positive(),
+    ...month,
+  });
+
+/**
+ * Where the agent's month stands against its spending limits, as the
+ * harness measures it (`POST /brain/teammate/budget`, `read_own_budget` in
+ * services/agent_harness_service/src/teammates.rs, answering `BudgetStatus`
+ * in crates/teammate_billing/src/domain/spending.rs, camelCase): the nearer
+ * of its own monthly limit and its team's, its usage at API prices so far.
+ */
+export const MonthlyBudget = z.discriminatedUnion('state', [
+  z.object({
+    state: z.literal('open'),
+    scope: BudgetScope.nullable(),
+    limitMinor: z.number().int().positive().nullable(),
+    ...month,
+  }),
+  atLimit('heads_up'),
+  atLimit('reached'),
+]);
+export type MonthlyBudget = z.infer<typeof MonthlyBudget>;
+
+/** A month at 80% of a limit, or at it. */
+export type AtLimit = Exclude<MonthlyBudget, { readonly state: 'open' }>;
+
+/** How long a wake waits for the month's limits before going ahead. */
+const budgetReadTimeoutMs = 10_000;
+
+/** The agent's month against its limits. Never throws. */
+export const readMonthlyBudget = (
+  ports: HarnessPorts
+): Promise<Answer<MonthlyBudget>> =>
+  ports.trace('teammate.budget.read', async (span) => {
+    const answer = await askHarness(ports, budgetRoute, MonthlyBudget, {
+      body: {},
+      timeoutMs: budgetReadTimeoutMs,
+    });
+    span.set('outcome', answer.outcome);
+    if (answer.outcome === 'answered')
+      span.set('budget.state', answer.value.state);
+    return answer;
   });

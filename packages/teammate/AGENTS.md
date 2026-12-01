@@ -58,6 +58,13 @@ in `packages/sdk`:
   calls at API prices plus its computer, metered by the harness. The work
   log (`capabilities/work-log`) is for people; a failed write is logged in
   the `work-log` stream, a failed finish in `wakes`. The local budget
-  ledger (`budget.ts`) stays a safety cap on model spend.
+  ledger (`budget.ts`) stays a safety cap on model spend. Macro's monthly
+  limits (the agent's own and its team's) are the harness's
+  (`POST /brain/teammate/budget`): before each wake `budgeted` reads them,
+  says "I'm at 80% of this month's limit" in the owner's DM once, and at a
+  limit says so once and starts no new wake (the harness lets a running
+  wake finish). What it told is bookkeeping, kept beside the daily cap's in
+  `state/run/budget/told-monthly`; an unreadable month or an unsent line is
+  logged in `wakes` and the wake goes ahead (the harness's cap still holds).
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

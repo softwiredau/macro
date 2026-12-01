@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { Agent, WakeContext, Woke } from '@macro-inc/muppet/core/agent';
+import type { Answer } from '../../context/harness.ts';
 import { fixedClock, join, memoryDisk } from '../../context/test/fakes.ts';
+import type { MonthlyBudget } from '../billing.ts';
 import {
   budgeted,
   budgetNotice,
@@ -10,12 +12,34 @@ import {
   capsOf,
   defaultCaps,
   fileLedger,
+  fileMonthlyTold,
+  type MonthlyLimits,
   recordSpend,
 } from '../budget.ts';
+import { passthrough } from '../claude.ts';
 
 const timeZone = 'America/New_York';
 const directory = '/agent/state/run/budget';
 const caps: Caps = { perRunUsd: 5, perDayUsd: 10 };
+
+/** Limits under which every month is open: the daily cap's tests. */
+const openMonth = (disk: ReturnType<typeof memoryDisk>): MonthlyLimits => ({
+  read: async () => ({
+    outcome: 'answered',
+    value: {
+      state: 'open',
+      scope: null,
+      spentMinor: 0,
+      limitMinor: null,
+      currency: 'USD',
+      resetsOn: '2026-12-01',
+    },
+  }),
+  told: fileMonthlyTold({ disk, join, directory }),
+  tell: async () => undefined,
+  log: async () => undefined,
+  trace: passthrough,
+});
 
 const wakeContext = (name = 'conversations'): WakeContext => ({
   request: 'hi',
@@ -44,7 +68,14 @@ const setup = (start = '2026-11-09T15:00:00Z') => {
       return { kind: 'done', reply: 'ok' };
     },
   };
-  const agent = budgeted({ agent: inner, ledger, caps, clock, timeZone });
+  const agent = budgeted({
+    agent: inner,
+    ledger,
+    caps,
+    clock,
+    timeZone,
+    monthly: openMonth(disk),
+  });
   return { disk, clock, ledger, record, woken, agent };
 };
 
@@ -140,6 +171,7 @@ test('the ledger and the notice survive a restart: a new process neither forgets
     caps,
     clock,
     timeZone,
+    monthly: openMonth(disk),
   });
   const refused = await first.wake(wakeContext());
   expect(refused.kind === 'failed' && budgetNotice(refused.error)).toBeTruthy();
@@ -149,6 +181,7 @@ test('the ledger and the notice survive a restart: a new process neither forgets
     caps,
     clock,
     timeZone,
+    monthly: openMonth(disk),
   });
   const later = await again.wake(wakeContext());
   expect(later.kind).toBe('failed');
@@ -176,4 +209,146 @@ test('a ledger line that does not parse is skipped, not counted', async () => {
     'garbage\n{"at":"2026-11-09T15:00:00Z","event":"x","costUsd":2}\n'
   );
   expect(await ledger.spent(Temporal.PlainDate.from('2026-11-09'))).toBe(2);
+});
+
+/** The harness's answer about the month, as the agent reads it. */
+const month = (
+  state: 'heads_up' | 'reached',
+  scope: 'teammate' | 'team' = 'teammate'
+): MonthlyBudget => ({
+  state,
+  scope,
+  spentMinor: state === 'reached' ? 50_000 : 40_500,
+  limitMinor: 50_000,
+  currency: 'USD',
+  resetsOn: '2026-12-01',
+});
+const open: MonthlyBudget = {
+  state: 'open',
+  scope: 'teammate',
+  spentMinor: 1_000,
+  limitMinor: 50_000,
+  currency: 'USD',
+  resetsOn: '2026-12-01',
+};
+
+const limited = () => {
+  const setup0 = setup();
+  const told: string[] = [];
+  const logged: object[] = [];
+  const spans: Record<string, unknown>[] = [];
+  let answer: Answer<MonthlyBudget> = { outcome: 'answered', value: open };
+  let reachable = true;
+  const agent = budgeted({
+    agent: {
+      wake: async ({ event }): Promise<Woke> => {
+        setup0.woken.push(event.name);
+        return { kind: 'done', reply: 'ok' };
+      },
+    },
+    ledger: setup0.ledger,
+    caps,
+    clock: setup0.clock,
+    timeZone,
+    monthly: {
+      read: async () => answer,
+      told: fileMonthlyTold({ disk: setup0.disk, join, directory }),
+      tell: async (text) => {
+        if (!reachable) throw new TypeError('chat is down');
+        told.push(text);
+      },
+      log: async (entry) => {
+        logged.push(entry);
+      },
+      trace: (_name, run) => {
+        const span: Record<string, unknown> = {};
+        spans.push(span);
+        return run({
+          set: (key, value) => {
+            span[key] = value;
+          },
+          traceparent: () => undefined,
+        });
+      },
+    },
+  });
+  return {
+    ...setup0,
+    agent,
+    told,
+    logged,
+    spans,
+    set: (next: MonthlyBudget | Answer<MonthlyBudget>) => {
+      answer = 'outcome' in next ? next : { outcome: 'answered', value: next };
+    },
+    chat: (up: boolean) => {
+      reachable = up;
+    },
+  };
+};
+
+test('at 80% of a monthly limit the agent tells its owner once, in its own words, and keeps working', async () => {
+  const { agent, told, woken, set, chat, logged, spans, disk } = limited();
+  set(month('heads_up'));
+  chat(false);
+  expect((await agent.wake(wakeContext())).kind).toBe('done');
+  expect(told).toEqual([]);
+  // The line that didn't send is logged, and the check says so.
+  expect(logged).toEqual([
+    { monthly_budget_line: 'heads_up', outcome: 'failed', error: 'TypeError' },
+  ]);
+  expect(spans[0]).toEqual({
+    'budget.read': 'answered',
+    'budget.state': 'heads_up',
+    'budget.scope': 'teammate',
+    'budget.told': 'failed',
+  });
+  chat(true);
+  await agent.wake(wakeContext());
+  await agent.wake(wakeContext());
+  expect(told).toEqual([
+    "I'm at 80% of this month's limit ($405.00 of $500.00). I'll keep working; if I reach it, I'll finish what I'm on and hold new work until December 1, or until the limit is raised in Costs.",
+  ]);
+  expect(spans[2]?.['budget.told']).toBe('already');
+  expect(woken).toHaveLength(3);
+  // What it told is bookkeeping in the budget's run bucket.
+  expect(
+    JSON.parse((await disk.read(`${directory}/told-monthly`)) ?? '')
+  ).toEqual({ resetsOn: '2026-12-01', scope: 'teammate', state: 'heads_up' });
+});
+
+test('at a monthly limit no new wake starts, and the owner hears it once', async () => {
+  const { agent, woken, told, set, chat, logged, disk } = limited();
+  set(month('reached', 'team'));
+  chat(false);
+  const first = await agent.wake(wakeContext());
+  chat(true);
+  const again = await agent.wake(wakeContext());
+  await agent.wake(wakeContext());
+  expect(woken).toEqual([]);
+  if (first.kind !== 'failed' || again.kind !== 'failed')
+    throw new Error('expected refusals');
+  // Refused quietly: the owner hears it from the agent's own line, sent
+  // again after the chat was down, then never again.
+  expect(budgetRefused(first.error)).toBe(true);
+  expect(budgetNotice(first.error)).toBeUndefined();
+  expect(told).toEqual([
+    "I've reached the team's monthly limit for agents of $500.00. I finished what I was working on; new asks wait until December 1, or until the limit is raised in Costs.",
+  ]);
+  // Raised: work goes on, what it told is gone, and reaching it again is
+  // news again.
+  set(open);
+  expect((await agent.wake(wakeContext())).kind).toBe('done');
+  expect(await disk.read(`${directory}/told-monthly`)).toBeUndefined();
+  set(month('reached', 'team'));
+  await agent.wake(wakeContext());
+  expect(told).toHaveLength(2);
+  // Unreadable: logged, and the harness's own cap still holds.
+  set({ outcome: 'refused', status: 503 });
+  expect((await agent.wake(wakeContext())).kind).toBe('done');
+  expect(logged.at(-1)).toEqual({
+    monthly_budget: 'unread',
+    outcome: 'refused',
+    status: 503,
+  });
 });

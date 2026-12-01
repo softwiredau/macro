@@ -17,11 +17,12 @@ import {
   loader,
 } from '@macro-inc/muppet/utilities/scripts';
 import { authorized } from './behavior/agent/authority.ts';
-import { finishWake } from './behavior/agent/billing.ts';
+import { finishWake, readMonthlyBudget } from './behavior/agent/billing.ts';
 import {
   budgeted,
   capped,
   fileLedger,
+  fileMonthlyTold,
   recordSpend,
 } from './behavior/agent/budget.ts';
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
@@ -301,7 +302,7 @@ const claudeAgent = agentClaude({
 });
 
 // Every wake first decides who its owner is, then is held to the owner's daily
-// cap, on a ledger that outlives restarts.
+// cap, on a ledger that outlives restarts, and to Macro's monthly limits.
 export const agent = authorized({
   agent: budgeted({
     agent: claudeAgent,
@@ -309,6 +310,24 @@ export const agent = authorized({
     caps: base.config.budget,
     clock: base.clock,
     timeZone: base.config.timeZone,
+    monthly: {
+      read: () => readMonthlyBudget(harness),
+      // Bookkeeping beside the daily cap's `told`, in the budget's run bucket.
+      told: fileMonthlyTold({
+        disk: base.disk,
+        join: base.join,
+        directory: base.state.run(budgetOwner),
+      }),
+      tell: async (text) => {
+        const client = await base.macro();
+        const channel = await client.channels.dm(
+          client.users.byId(base.config.owner)
+        );
+        await channel.send(text);
+      },
+      log: (entry) => base.log.event(wakesLog, entry),
+      trace,
+    },
   }),
   authority: base.authority,
 });
