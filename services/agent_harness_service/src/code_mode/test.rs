@@ -408,6 +408,9 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "agent-harness.putAgentAutoArchivePreferences",
         "agent-harness.putAgentCodingPreferences",
         "agent-harness.putAgentSandboxSize",
+        // The person's own call recording settings, which the route refuses
+        // to every program anyway.
+        "storage.setCallRecordingSettings",
         // Rejecting a pending tool call runs nothing; running or rewriting
         // one is refused.
         "cognition.rejectToolCall",
