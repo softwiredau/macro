@@ -50,6 +50,7 @@ import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
+import { selfContext } from './capabilities/self/context.ts';
 import { selfCapabilities } from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
@@ -72,6 +73,7 @@ import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { selfHandlers } from './events/handlers/self.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 
@@ -215,7 +217,9 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
+    .use(selfContext(base))
     .use(selfCapabilities)
+    .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled))
     .use(tools)
     .use(toolsCapabilities)
