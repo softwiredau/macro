@@ -41,6 +41,7 @@ mod model_providers;
 mod operational_telemetry;
 mod permission_policy;
 mod preview;
+mod proxy_gateway;
 mod public_mcp;
 mod pull_request_archive;
 mod routine_code;
@@ -1605,6 +1606,11 @@ pub async fn run() -> anyhow::Result<()> {
             tasks: brain_tasks.clone(),
         },
     );
+    let proxy = proxy_gateway::ProxyGateway::new(
+        brain_access.clone(),
+        Arc::new(proxy_gateway::pg::PgProxyLedger::new(pool.clone())),
+        Arc::new(proxy_gateway::JournalSink),
+    );
     let fireworks = fireworks_gateway::FireworksGateway::new(
         brain_access,
         recorder.clone(),
@@ -1627,6 +1633,7 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
+    .merge(proxy_gateway::router(proxy))
     .merge(fireworks_gateway::router(fireworks));
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(

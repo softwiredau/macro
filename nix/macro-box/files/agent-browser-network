@@ -54,7 +54,11 @@ case $kind in
   residential)
     # The bypass reaches Macro's own hosts directly; the probe checks the
     # pool through the forwarder against Macro's gateway.
-    write "$(jq -c --arg probe "$gateway" '. + {probeUrl: $probe}' "$answer")"
+    # The forwarder reports the bytes it moved to the harness's egress
+    # route with the agent's own key (so this file stays 0600).
+    egress=$(setting "$credentials" OVERRIDE_AGENT_HARNESS_EGRESS_URL)
+    write "$(jq -c --arg probe "$gateway" --arg usage "${egress%/}/brain/proxy/usage" \
+      --arg key "$key" '. + {probeUrl: $probe, usageUrl: $usage, usageKey: $key}' "$answer")"
     echo "browser network: residential ($(jq -r '.country' "$answer"))"
     ;;
   *)
