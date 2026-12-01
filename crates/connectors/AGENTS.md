@@ -96,4 +96,4 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/security.md`
-- Skills: `cloud-storage-hexagonal-architecture`
+- Skills: `hexagonal-pattern`
