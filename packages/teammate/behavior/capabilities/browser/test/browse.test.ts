@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Trace } from '../../../agent/claude.ts';
 import { hostOf, type Seen, type Step, step } from '../browse.ts';
 import type { Driver } from '../driver.ts';
+import { eventLine } from '../events.ts';
 
 /** A session that records each step and answers with `seen`. */
 const fakeSession = (seen: Partial<Seen> = {}) => {
@@ -95,7 +96,13 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
         current: true,
       },
     ],
-    events: ['a new tab opened and is now current: https://evil.example/'],
+    events: [
+      {
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: 'https://evil.example/',
+      },
+    ],
   });
   const { spans, trace } = recording();
   const stepped = await step(ports(session, trace), { kind: 'snapshot' });
@@ -114,6 +121,44 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
   expect(spans[0]?.fields['browser.dialog_open']).toBe(true);
   expect(spans[0]?.fields['browser.events']).toBe(1);
   expect(JSON.stringify(spans)).not.toContain('evil.example');
+  expect(stepped.events).toContain(
+    'a new tab opened and is now current: https://evil.example/'
+  );
+});
+
+test('every browser event reads as the line it always did', () => {
+  expect([
+    eventLine({ name: 'computer.browser.dialog', type: 'confirm' }),
+    eventLine({ name: 'computer.browser.tab', change: 'opened', url: '' }),
+    eventLine({
+      name: 'computer.browser.tab',
+      change: 'closed',
+      url: 'https://a.example/',
+    }),
+    eventLine({
+      name: 'computer.browser.download',
+      change: 'saved',
+      file: 'a.pdf',
+      path: '/d/1-a.pdf',
+    }),
+    eventLine({
+      name: 'computer.browser.download',
+      change: 'canceled',
+      file: 'a.pdf',
+    }),
+    eventLine({
+      name: 'computer.browser.download',
+      change: 'failed',
+      file: 'a.pdf',
+    }),
+  ]).toEqual([
+    'a confirm dialog opened',
+    'a new tab opened and is now current: loading',
+    'a tab closed: https://a.example/',
+    'download saved: /d/1-a.pdf',
+    'a download was canceled: a.pdf',
+    "a download couldn't be saved: a.pdf",
+  ]);
 });
 
 test('a step with nothing new has no events at all', async () => {

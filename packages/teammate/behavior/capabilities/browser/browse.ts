@@ -13,6 +13,7 @@ import {
   computerAttributes,
 } from '../../agent/computer.ts';
 import { type Driver, refusal } from './driver.ts';
+import { type BrowserEvent, eventLine } from './events.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
@@ -124,7 +125,7 @@ export type Seen = {
   readonly url: string;
   readonly title: string;
   /** Tabs opened or closed, downloads saved, dialogs shown, since the last step. */
-  readonly events: readonly string[];
+  readonly events: readonly BrowserEvent[];
   readonly dialog?: OpenDialog;
   /** The accessibility snapshot, cut at `mostSnapshot`. */
   readonly snapshot?: string;
@@ -251,7 +252,9 @@ export const wrapped = ({ events, ...seen }: Seen): Stepped => ({
     : {
         tabs: seen.tabs.map((tab) => ({ ...tab, title: pageSays(tab.title) })),
       }),
-  ...(events.length === 0 ? {} : { events: untrusted(events.join('\n')) }),
+  ...(events.length === 0
+    ? {}
+    : { events: untrusted(events.map(eventLine).join('\n')) }),
 });
 
 /**
