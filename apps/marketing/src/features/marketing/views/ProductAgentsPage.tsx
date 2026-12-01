@@ -116,7 +116,6 @@ export function RouteAgents() {
               <a class="agents-setup-link" href="/docs/AI/bring-your-own">
                 Connect your agent <ArrowUpRight aria-hidden="true" />
               </a>
-              <TutorialVideoEmbed tutorial="macrod" />
             </div>
             <div class="agents-connection-path">
               <h3>Macro inside your agent</h3>
