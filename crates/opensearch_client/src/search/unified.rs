@@ -802,10 +802,12 @@ fn entity_name_clause<'a>(entity: &OpenSearchEntityType) -> QueryType<'a> {
 const NO_MATCH_SNIPPET_CHARS: u32 = 1000;
 
 /// Whether this search reads channel messages with no word to match: its
-/// filters alone choose them.
+/// filters alone choose them. A search that also reads email is left out,
+/// since the start of a mail body would read as a body match there.
 fn lists_messages_without_words(args: &UnifiedSearchArgs) -> bool {
     args.search_indices
         .contains(&OpenSearchEntityType::Channels)
+        && !args.search_indices.contains(&OpenSearchEntityType::Emails)
         && args.channel_message_search_args.terms.is_empty()
 }
 

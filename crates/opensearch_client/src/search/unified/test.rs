@@ -1743,6 +1743,16 @@ fn messages_listed_with_no_word_carry_the_start_of_their_text() -> anyhow::Resul
         serde_json::json!(1000)
     );
 
+    let mut with_email = channel_message_args(vec![]);
+    with_email
+        .search_indices
+        .insert(OpenSearchEntityType::Emails);
+    with_email.email_search_args.inbox_link_ids = vec!["link".to_string()];
+    assert!(
+        with_email.to_query_json()?["highlight"]["fields"]["content"]["no_match_size"].is_null(),
+        "a mail body's start would read as a match"
+    );
+
     let searched = channel_message_args(vec!["launch".to_string()]).to_query_json()?;
     assert!(
         searched["highlight"]["fields"]["content"]["no_match_size"].is_null(),

@@ -273,9 +273,10 @@ per-entity-type search plus a unified search across them — mounted into
   channel builder then matches every message its filters admit within the
   caller's channel ids (`ids_only`), and channel names are not searched,
   since a name says nothing of a message's sender, mentions or date. Such a
-  search runs in content mode whatever `search_on` asks, and each message
-  hit carries its text's start as its content highlight (`no_match_size`),
-  since nothing matched to highlight.
+  search runs in content mode whatever `search_on` asks, and in unified
+  search each message hit carries its text's start as its content highlight
+  (`no_match_size`, only when email is not searched too), since nothing
+  matched to highlight; `/search/channel` hits carry none.
 - Channel message send dates (`created_after`, `created_before`) are a script
   over `created_at_millis` doc values (`utils::millis_between_query`), as the
   email sent range is. They are search only: Soup expansion refuses them.
