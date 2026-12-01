@@ -88,8 +88,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   or the JSON body) goes to the process's settling recorder, which charges
   only under `ENABLE_AI_USAGE_BILLING`. A caller that hangs up mid-stream does
   not stop the read: the rest is drained (up to ten minutes) so its usage is
-  still recorded. Span: `anthropic_gateway.messages`
-  (`anthropic_gateway.main_loop`: whether it carried `x-macro-agent-loop`).
+  still recorded. Span: `anthropic_gateway.messages`.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
   and counts usage against the agent account, with no session entity. It
@@ -105,29 +104,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `Retry-After: 10`. The agent is also frozen while a person drives (see
   `guest_files.rs` below), so the hold matters only to an agent that
   restarted mid-drive. The agent pulls take-over and hand-back notices from
-  `/brain/computer/events` (`src/computers/events.rs`). Until every
-  teammate runtime does, they also go (the driver by name, never their id)
-  to the agent's main loop: a
-  `/brain/anthropic/v1/messages` request marked `x-macro-agent-loop: main`
-  (the starter agent's `behavior/agent/claude.ts` sets it through
-  `ANTHROPIC_CUSTOM_HEADERS`) that offers tools, so neither the runtime's
-  side queries nor Claude Code's tool-less side calls take them. They go
-  last in its last user message, after its `tool_result` blocks, as
-  `<macro-runtime-notice>{json}</macro-runtime-notice>` text blocks with `<`,
-  `>` and `&` escaped (`anthropic_gateway/screen_notices.rs`); each is
-  claimed by one request at a time, deleted once a finished answer was
-  handed whole to the caller's connection (a 2xx JSON body, or a stream that
-  reached `message_stop` with no broken chunk; the body's last part waits
-  for the deletion) and given back otherwise: an SSE `error` after the 200,
-  a broken stream, or a caller that hung up first (the rest is still
-  drained, for metering only). Handed to the connection is not read by the
-  agent: a hang-up after that (behind a buffering proxy, say) loses the
-  notice. A caller that read the answer but closed before its end was seen
-  gets it again, so delivery is at least once; each frame carries the
-  notice's `id`, the same on every delivery. A subagent's requests carry the same mark and may
-  take them, and they are not kept in the agent's history: a hint for its
-  next turn, not a record. An agent on its owner's own Claude plan never
-  reaches this gateway, so it gets no notices.
+  `/brain/computer/events` (`src/computers/events.rs`); nothing is put into
+  its model requests.
 - `src/speech_gateway.rs` + `src/speech_gateway/`: `/brain/inference/stt` and
   `/brain/inference/tts` WebSockets on the egress listener, for agent
   teammates' calls (`MACRO_SPEECH_URL` in the enrollment). Same brain key,

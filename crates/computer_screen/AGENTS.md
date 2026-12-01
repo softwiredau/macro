@@ -80,7 +80,7 @@ agent's brain waiting while a person drives.
   recorded it, read back as `PendingNotice::traceparent`, never as part of
   the notice. The agent
   pulls them (`wait_for_notices`, then `notices_acknowledged` by id, only
-  its own); the gateway still carries them to its main loop. `claim_notices` claims them for one request for
+  its own). `claim_notices` claims them for one request for
   `NOTICE_CLAIMED_FOR` (`FOR UPDATE SKIP LOCKED`), so two concurrent
   requests never carry the same one; the request's success deletes them
   (`notices_delivered`) and its failure gives them back (`notices_returned`),

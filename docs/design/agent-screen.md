@@ -85,14 +85,18 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   the call resumes at the hand-back. While a person drives, every `/brain/*` request from that
   agent also waits (woken by a Postgres notification when the lease ends,
   bounded, then 503 with Retry-After; at once on a harness shutdown). The guest
-  gets an advisory file (`~/agent/state/screen-driver`), and the agent's main
-  loop (requests its runtime marks `x-macro-agent-loop: main` that offer tools)
-  gets a notice on take-over and on hand-back (which can carry a note from
-  the wire protocol), each claimed by one request at a time and kept until a
-  finished answer was handed whole to the agent's connection (a notice can be
-  delivered twice; it carries the same id each time). An agent on its owner's
-  own Claude plan calls Anthropic directly, so it never gets the notices; it
-  is still frozen.
+  gets an advisory file (`~/agent/state/screen-driver`), and the agent pulls
+  a notice on take-over and on hand-back (which can carry a note from the
+  wire protocol, and says why: `handBack`, `idle` or `lapsed`) from
+  `GET /brain/computer/events?wait_ms=`, a long poll with its own Macro API
+  key that is never held while a person drives. Each notice is claimed by
+  one poll at a time and deleted when the agent acknowledges its id
+  (`POST /brain/computer/events/ack`); one never acknowledged comes back
+  after 15 minutes, so a notice can arrive twice, with the same id. Each
+  carries the traceparent of the take-over or hand-back that wrote it, so
+  the agent's handling joins that trace. The frozen agent polls again once
+  thawed, so it hears of the take-over and the hand-back together. This
+  works whichever account the agent's Claude uses.
 - **Robustness:** sockets are capped per person and per computer, tickets are
   rate limited, a slow viewer can't stall the socket, a sleeping computer is
   woken first, an open screen keeps the computer from hibernating (one
