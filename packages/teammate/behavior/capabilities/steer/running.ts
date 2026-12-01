@@ -21,6 +21,8 @@ export const Job = z.object({
   /** The conversation it reports back in, and the thread in it. */
   channelId: z.string().optional(),
   root: z.string().optional(),
+  /** False for a job kept off the computer; any other job may hold it. */
+  computer: z.boolean().optional(),
 });
 export type Job = z.infer<typeof Job>;
 

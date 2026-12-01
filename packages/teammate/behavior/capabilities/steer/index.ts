@@ -5,13 +5,19 @@
  * `checkMessages`. A reply run passes a message about a running task on
  * with `steerJob`.
  */
+
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { passthrough, type Trace } from '../../agent/claude.ts';
 import { fill } from '../../prompt/fill.ts';
+import type { ControlEvent } from '../screen/control.ts';
 import checkedText from './checked.md' with { type: 'text' };
 import { spans } from './config.ts';
 import type { SteerPorts } from './context.ts';
+import controlNoteText from './control-note.md' with { type: 'text' };
+import controlReturnedText from './control-returned.md' with { type: 'text' };
+import controlSomeoneText from './control-someone.md' with { type: 'text' };
+import controlTakenText from './control-taken.md' with { type: 'text' };
 import jobText from './job.md' with { type: 'text' };
 import jobsText from './jobs.md' with { type: 'text' };
 import noneText from './none.md' with { type: 'text' };
@@ -115,6 +121,20 @@ export const orphanedWork = (
   }),
   label: fill(orphanedLabel, { label: job.label }),
 });
+
+/** A take-over or hand-back of the computer, as the job holding it is told. */
+export const controlNote = (event: ControlEvent): string => {
+  const driver = event.driver.name ?? fill(controlSomeoneText);
+  if (event.kind === 'controlTaken')
+    return fill(controlTakenText, { driver, at: event.at });
+  const note = event.note?.trim();
+  return fill(controlReturnedText, {
+    driver,
+    at: event.at,
+    note:
+      note === undefined || note === '' ? '' : fill(controlNoteText, { note }),
+  });
+};
 
 export const steerModule = module({
   name: 'steer',
