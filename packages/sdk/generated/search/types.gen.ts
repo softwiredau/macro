@@ -2680,9 +2680,10 @@ export type UnifiedSearchRequest = {
      * The search query string; one character is enough. It may be empty
      * only when the filters alone can list what the search reaches: channel
      * messages narrowed by `channel_filters` sender, mention, thread or date
-     * filters, and email narrowed by an email filter or operator; any other
-     * empty query is refused with a 400. Results come newest first by last
-     * update, never by relevance. It reads operators that choose what to search, each narrowing the
+     * filters, and email narrowed by an email filter or operator, whatever
+     * `search_on` says; any other empty query is refused with a 400.
+     * Results come newest first by last update, never by relevance. It
+     * reads operators that choose what to search, each narrowing the
      * search to the kinds it applies to: `type:` `doc`, `task`, `email`,
      * `channel`, `call`, `folder`, `agent` or `calendar`; `status:` a task's
      * (`not_started`, `in_progress`, `in_review`, `completed`, `canceled`)
