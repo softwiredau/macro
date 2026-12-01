@@ -45,6 +45,7 @@ import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
+  storeSecret,
 } from './capabilities/secrets/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
@@ -150,9 +151,12 @@ export const assistant = (
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
-  const browser = browserContext(base);
-  const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  // A value the browser reads in this process (saveToVault) is stored here.
+  const browser = browserContext(base, (input) =>
+    storeSecret({ ...base, ...secrets.decorations }, input)
+  );
+  const captcha = captchaContext(base, browser.decorations.browser);
   const mailbox = mailboxContext(base);
   const built = behavior()
     .decorate(base)
