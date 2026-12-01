@@ -418,7 +418,7 @@ test('uses the shared AI picker and exposes its real connection and creation act
   await chooseType(page, 'AI');
   const picker = page.getByRole('button', { name: 'Agent', exact: true });
   await picker.click();
-  await page.getByRole('menuitem', { name: /Cursor/ }).click();
+  await page.getByRole('menuitem', { name: /Grok Build/ }).click();
   await expect(page.getByTestId('agent-action')).toContainText('connect:');
   await picker.click();
   await page

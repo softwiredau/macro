@@ -668,7 +668,7 @@ agent, retry, open a session) has a backend-free browser regression over a
 scripted runtime:
 `bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
 
-Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
+Connect Grok Build's (formerly Cursor) API-key field (`SecretInput` from `@ui`, which every secret
 field uses) has a backend-free desktop/phone regression over a scripted auth
 service: masked while typing, the reveal toggle keeping focus, excluded from
 session replay, and saving on Enter:

@@ -27,7 +27,7 @@ import { NewChatPage, type StartConversation } from '../views/NewChatPage';
 
 const PEOPLE: UserItem[] = [
   ['Macro', MACRO_AGENT_PRINCIPAL_ID, 'macro'],
-  ['Cursor', CURSOR_BOT_PRINCIPAL_ID, 'cursor'],
+  ['Grok Build', CURSOR_BOT_PRINCIPAL_ID, 'cursor'],
   ['Macro Coding Agent', MACRO_CODER_PRINCIPAL_ID, 'coder'],
   ['Alex Rivera', 'macro|alex@example.com', 'alex@example.com'],
 ].map(([name, id, email], index) => ({
