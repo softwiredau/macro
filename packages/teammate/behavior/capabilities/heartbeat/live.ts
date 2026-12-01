@@ -40,7 +40,13 @@ import {
   scheduleFindings,
   watchFindings,
 } from './stuck.ts';
-import { type Beat, Cursor, mentionedIds, type Stale } from './tick.ts';
+import {
+  type Beat,
+  type Checked,
+  Cursor,
+  mentionedIds,
+  type Stale,
+} from './tick.ts';
 
 /** What the heartbeat needs from the rest of the agent: the scheduler, Macro (from chat), and people's cards if the people area is there. */
 export type Needs = HeartbeatContext & {
@@ -415,7 +421,7 @@ export const requestOf =
 export const beatOf = (
   context: Needs,
   wake: (prompt: string) => Promise<Woke>,
-  check: (prompt: string, stale: Stale) => Promise<Woke> = wake
+  check: (prompt: string, stale: Stale) => Promise<Checked> = wake
 ): Beat => {
   const { config, heartbeat, disk, clock, log, people } = context;
   const repository = repositoryOf(context);

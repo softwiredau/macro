@@ -201,7 +201,7 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
-    .use(heartbeatHandlers(scheduled))
+    .use(heartbeatHandlers(scheduled, heartbeat))
     .use(tools)
     .use(toolsCapabilities)
     .use(calls)
