@@ -24,7 +24,8 @@
     "behavior",
     "eval",
     "skills",
-    "test"
+    "test",
+    "testing"
   ],
   "exclude": ["behavior/capabilities/dashboard/page"]
 }
