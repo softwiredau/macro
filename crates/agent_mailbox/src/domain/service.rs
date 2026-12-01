@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, LocalPart, MailMessage, MessageList,
     MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
-    ReplyMessage, SendReservation, SentMessage, VendorMode,
+    ReplyMessage, SendReservation, SentMessage, VendorMode, WakeArrivals,
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError};
 
@@ -389,6 +389,26 @@ where
         }
     }
 
+    /// The agent's mail that the screen let wake it, recorded after the event
+    /// `after`, oldest first: what the agent catches up on when its event
+    /// stream was down. Exactly what `mail.received` carries or will carry,
+    /// so catch-up never guesses from timestamps.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.arrival_count), err)]
+    pub async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> Result<WakeArrivals, AgentMailboxError> {
+        self.ensure(agent).await?;
+        let arrivals = self
+            .repository
+            .wake_arrivals(agent, after, MAX_PAGE_SIZE)
+            .await
+            .map_err(internal)?;
+        tracing::Span::current().record("agent_mailbox.arrival_count", arrivals.len());
+        Ok(WakeArrivals { arrivals })
+    }
+
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
     /// without a mailbox is done.
     ///
@@ -532,6 +552,12 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::wake_arrivals`].
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> impl Future<Output = Result<WakeArrivals, AgentMailboxError>> + Send;
 }
 
 impl<Repository, Provider, Directory> AgentMailboxUseCases
@@ -588,5 +614,13 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
         AgentMailboxService::release(self, agent)
+    }
+
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> impl Future<Output = Result<WakeArrivals, AgentMailboxError>> + Send {
+        AgentMailboxService::wake_arrivals(self, agent, after)
     }
 }

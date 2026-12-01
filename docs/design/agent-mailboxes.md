@@ -92,11 +92,59 @@ flowchart LR
   too, and a create that finds the row gone deletes what it made.
 - The release route's parameter is `user_id`, so request spans redact it.
 
+## Mail arriving
+
+```text
+provider webhook (message.received, signed)
+  -> email_service POST /email/agent-mailbox/webhooks/deadsimple
+       verify HMAC over "<timestamp>.<body>" + 5-minute window
+       read the message back (inbound, in that mailbox, injection verdict)
+       screen in code -> agent_mailbox_received_mail (dedupe + outbox), one tx
+  -> relay (every 2 s): Kafka macro.agent_mail mail.received (once), then
+       agent_harness POST /internal/computers/agents/{user_id}/wake (cause mail_received)
+  -> webhook crate -> the agent's own SSE stream
+  -> teammate mailbox capability: one turn per message, in the mail's trace
+       on (re)connect: GET /email/agent-mailbox/arrivals?after=<eventId> catches up
+```
+
+- **One account-wide webhook.** Registered once per environment by
+  `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>` (no inbox list, so
+  it covers every mailbox and never meets the provider's 100-inbox cap). The URL
+  is `EmailServiceUrl` followed by the route; the signing secret is printed once
+  and goes into Doppler as `DEADSIMPLE_WEBHOOK_SECRET`.
+- **A delivery is a hint.** Only the mailbox and message ids are read from its
+  body (the provider's documented shapes differ); the message is read back
+  through the mailbox's own path and must be inbound mail in that mailbox. A
+  message the provider can't serve yet answers `503`, so it redelivers.
+- **Screened in code, before any model.** Automated mail (`Auto-Submitted`
+  other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`,
+  no-reply senders) and mail the provider rates a high injection risk are
+  recorded and never published or woken. Medium risk wakes the agent, whose
+  guidance is to tell its owner rather than act on it.
+- **Outbox.** The row recording a message is its dedupe (the provider may
+  redeliver for a day) and the relay's work. The relay publishes once, then
+  wakes the computer (a hibernated one is restored), and marks the row once the
+  wake succeeds; a failed wake retries only the wake, with backoff. A message is
+  claimed for five minutes, longer than a whole relay round. Rows go after a
+  week.
+- **Catch-up is exact.** An agent whose stream was down (dropped, restarted,
+  hibernated) reads the arrivals that woke it after its last cursor
+  (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`
+  names, never screened mail. It handles each message once, whether it learned
+  of it from the event, from catch-up, or both.
+- **One trace.** The webhook's span is stored with the row; the relay's span is
+  its child, the Kafka record carries it, and the event's `traceparent` makes the
+  agent's turn its child too.
+- **Rotation.** No second secret: register a new webhook (or rotate at the
+  provider), then update Doppler; deliveries refused in between are redelivered
+  by the provider for up to a day.
+
 ## Configuration
 
 | Variable | Where | Meaning |
 | --- | --- | --- |
 | `DEADSIMPLE_API_KEY` | Doppler `email-service` (required, `dev` and `prd`) | The provider key; startup fails without it. A key the provider refuses answers `500` and is logged. Local stacks get the fake vendor's key as a boot placeholder. |
+| `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev`, `prd` and `local/lcl_personal`) | The webhook's signing secret, from the registration script. Local stacks get the fake vendor's as a boot placeholder. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
 A deployment whose provider URL is not the provider's real API reports
@@ -127,7 +175,6 @@ A deployment whose provider URL is not the provider's real API reports
 
 ## Follow-ups
 
-- Waking the agent on new mail (no provider webhook is consumed in v1).
 - A Macro inbox view of an agent's mailbox and human access to it.
 - Attaching the mailbox through IMAP/SMTP once that provider lands, and
   bring-your-own-domain hosting.

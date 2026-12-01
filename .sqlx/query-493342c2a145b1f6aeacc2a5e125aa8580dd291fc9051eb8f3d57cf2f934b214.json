@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_mailbox_received_mail\n            SET relayed_at = now()\n            WHERE provider_mailbox_id = $1 AND message_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "493342c2a145b1f6aeacc2a5e125aa8580dd291fc9051eb8f3d57cf2f934b214"
+}

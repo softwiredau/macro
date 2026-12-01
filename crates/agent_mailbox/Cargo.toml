@@ -7,25 +7,44 @@ version = "0.1.0"
 [features]
 default = []
 inbound = [
+  "agent_mail_events/schema",
   "dep:axum",
+  "dep:hex",
+  "dep:hmac",
   "dep:macro_authorization",
+  "dep:serde_json",
+  "dep:sha2",
   "dep:utoipa",
   "macro_user_id/schema",
   "wire",
 ]
 wire = ["dep:serde", "uuid/serde"]
+# The operator tool that registers the provider's webhook.
+register-webhook = ["dep:clap", "dep:tokio", "inbound", "outbound"]
 outbound = [
+  "dep:computer_wake_client",
   "dep:http",
+  "dep:macro_event_broker",
   "dep:macro_service_urls",
   "dep:macro_tower_layers",
   "dep:reqwest",
   "dep:serde",
+  "dep:serde_json",
   "dep:sqlx",
   "dep:urlencoding",
 ]
 
 [dependencies]
+agent_mail_events = { path = "../agent_mail_events" }
 axum = { workspace = true, optional = true }
+clap = { workspace = true, optional = true, features = ["derive", "env"] }
+computer_wake_client = { path = "../computer_wake_client", optional = true }
+hex = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
+macro_event_broker = { path = "../macro_event_broker", optional = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+sha2 = { workspace = true, optional = true }
+tracing-opentelemetry = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 email_validator = { path = "../email_validator" }
 lazy-regex = { workspace = true }
@@ -37,7 +56,9 @@ macro_user_id = { path = "../macro_user_id" }
 reqwest = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
 strum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
@@ -61,3 +82,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true }
 urlencoding = { workspace = true }
 wiremock = { workspace = true }
+
+[[bin]]
+name = "register_deadsimple_webhook"
+required-features = ["register-webhook"]

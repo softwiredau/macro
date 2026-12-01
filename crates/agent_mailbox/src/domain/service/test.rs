@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
@@ -7,7 +7,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{MessageDirection, ProviderMailboxId};
+use crate::domain::models::{InjectionRisk, MessageDirection, ProviderMailboxId};
 
 /// A provider in memory: mailboxes by create key, addresses taken, and every
 /// call it got.
@@ -221,6 +221,15 @@ impl AgentMailboxRepository for FakeRepository {
         Ok(unchanged)
     }
 
+    async fn wake_arrivals(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<Uuid>,
+        _: u8,
+    ) -> Result<Vec<crate::domain::models::WakeArrival>, Self::Err> {
+        Ok(Vec::new())
+    }
+
     async fn reserve_send(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -407,6 +416,8 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
         subject: "Hi".to_owned(),
         text_body: Some("Hi".to_owned()),
         created_at: None,
+        injection_risk: InjectionRisk::None,
+        headers: BTreeMap::new(),
     });
 
     let listed = service

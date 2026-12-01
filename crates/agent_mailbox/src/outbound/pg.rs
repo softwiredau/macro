@@ -1,5 +1,7 @@
-//! Postgres storage for agent mailboxes and their daily send count.
+//! Postgres storage for agent mailboxes, their daily send count, and the
+//! received-mail outbox.
 
+mod arrivals;
 #[cfg(test)]
 mod test;
 
@@ -9,7 +11,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{AgentMailbox, ProviderMailboxId, ProvisionedMailbox, SendReservation};
+use crate::domain::models::{
+    AgentMailbox, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, SendReservation,
+    WakeArrival,
+};
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
 
 /// How long the daily cap counts a send.
@@ -26,6 +31,9 @@ pub enum PgAgentMailboxError {
     /// A stored user id no longer parses.
     #[error("agent mailbox row has an unreadable user id")]
     CorruptUserId,
+    /// A stored enum value no longer parses; the row was written by other code.
+    #[error("agent mailbox row has an unreadable {0}")]
+    Corrupt(&'static str),
 }
 
 /// Agent mailboxes in MacroDB.
@@ -188,6 +196,41 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         .execute(&self.pool)
         .await?;
         Ok(deleted.rows_affected() == 1)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+        limit: u8,
+    ) -> Result<Vec<WakeArrival>, Self::Err> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT event_id, message_id, received_at, injection_risk
+            FROM agent_mailbox_received_mail
+            WHERE user_id = $1
+              AND disposition = 'wake'
+              AND ($2::uuid IS NULL OR event_id > $2)
+            ORDER BY event_id
+            LIMIT $3
+            "#,
+            agent.as_ref(),
+            after,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(WakeArrival {
+                    event_id: row.event_id,
+                    message_id: ProviderMessageId(row.message_id),
+                    received_at: row.received_at,
+                    injection_risk: arrivals::risk_from_name(&row.injection_risk)?,
+                })
+            })
+            .collect()
     }
 
     /// Counts under the mailbox row's lock, so concurrent sends never pass

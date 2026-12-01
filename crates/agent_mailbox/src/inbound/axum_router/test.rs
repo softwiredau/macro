@@ -59,6 +59,14 @@ impl AgentMailboxUseCases for Recording {
         self.record(format!("release {agent}"));
         Ok(())
     }
+    async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> Result<crate::domain::models::WakeArrivals, AgentMailboxError> {
+        self.record(format!("arrivals {agent} {after:?}"));
+        Ok(crate::domain::models::WakeArrivals { arrivals: vec![] })
+    }
     async fn list_messages(
         &self,
         agent: &MacroUserIdStr<'_>,

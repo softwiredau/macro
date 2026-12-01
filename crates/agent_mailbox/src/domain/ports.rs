@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::domain::models::{
     AgentMailbox, CreateMailbox, MailMessage, MessageList, MessagePage, OutgoingMessage,
-    ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage, SendReservation,
-    SentMessage,
+    ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReceivedMail, ReplyMessage,
+    SendReservation, SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
@@ -146,6 +146,15 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         provider_mailbox: Option<&ProviderMailboxId>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
+    /// The agent's received mail that the screen let wake it, recorded after
+    /// the event `after` (from the start when `None`), oldest first.
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<WakeArrival>, Self::Err>> + Send;
+
     /// Count a send under its key against `per_day` sends in the 24 hours
     /// before `now`. A key counted within those 24 hours proceeds without
     /// counting again; one counted before them has expired.
@@ -156,4 +165,72 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         per_day: u32,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<SendReservation, Self::Err>> + Send;
+}
+
+/// The arrivals outbox: one row per received message, written when a
+/// provider delivery is accepted, and relayed (event, then wake) afterwards.
+pub trait ArrivalOutbox: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The ready mailbox with this provider mailbox, if any.
+    fn mailbox_by_provider(
+        &self,
+        mailbox: &ProviderMailboxId,
+    ) -> impl Future<Output = Result<Option<AgentMailbox>, Self::Err>> + Send;
+
+    /// Record a received message once. False when (mailbox, message) was
+    /// already recorded.
+    fn record_received(
+        &self,
+        mail: &ReceivedMail,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Take up to `limit` received messages still to relay, holding each
+    /// for `lease` so no other replica relays it meanwhile.
+    fn claim_due(
+        &self,
+        limit: u16,
+        lease: chrono::Duration,
+    ) -> impl Future<Output = Result<Vec<ReceivedMail>, Self::Err>> + Send;
+
+    /// Record that `mail.received` went out for it.
+    fn mark_published(
+        &self,
+        mail: &ReceivedMail,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Mark a received message relayed.
+    fn mark_relayed(
+        &self,
+        mail: &ReceivedMail,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Put a failed relay off, longer after each failure.
+    fn defer(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Delete records older than `before`. Returns how many went.
+    fn prune(&self, before: DateTime<Utc>) -> impl Future<Output = Result<u64, Self::Err>> + Send;
+}
+
+/// Publishes the `mail.received` event to the agent.
+pub trait MailEvents: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Publish one received message, under its event id.
+    fn received(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
+/// Wakes an agent teammate's computer if it is hibernated. Never waits for
+/// the agent to connect.
+pub trait AgentWakes: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Wake the agent's computer for received mail.
+    fn wake(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }

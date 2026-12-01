@@ -1,5 +1,8 @@
 //! Domain models for agent mailboxes.
 
+use std::collections::BTreeMap;
+
+pub use agent_mail_events::InjectionRisk;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -198,6 +201,13 @@ pub struct MailMessage {
     pub text_body: Option<String>,
     /// When the provider recorded it.
     pub created_at: Option<DateTime<Utc>>,
+    /// The provider's prompt-injection verdict. Advisory: a message rated
+    /// `none` is still untrusted.
+    pub injection_risk: InjectionRisk,
+    /// Its headers by lowercase name, for screening automated mail; never
+    /// shown to the agent.
+    #[cfg_attr(feature = "wire", serde(skip))]
+    pub headers: BTreeMap<String, String>,
 }
 
 /// Which page of messages to list.
@@ -308,4 +318,94 @@ pub enum AgentMailboxError {
     /// Something Macro-side failed.
     #[error("internal error")]
     Internal(rootcause::Report),
+}
+
+/// What a provider's delivery says arrived: which mailbox and which message.
+/// Nothing else in a delivery is trusted or used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailNotice {
+    /// The provider's mailbox.
+    pub mailbox: ProviderMailboxId,
+    /// The message, read back from the provider before anything acts on it.
+    pub message: ProviderMessageId,
+}
+
+/// What the screen decided about received mail, before any model sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::Display, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum Disposition {
+    /// Wake the agent.
+    Wake,
+    /// Automated mail (auto-replies, bulk, lists, no-reply senders): logged,
+    /// no wake.
+    Automated,
+    /// The provider rated it a high prompt-injection risk: logged, no wake.
+    HighRisk,
+}
+
+/// One received message as the arrivals outbox records it: dedupe on
+/// (mailbox, message), and for a `Wake` the pending event and wake.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReceivedMail {
+    /// The provider's mailbox.
+    pub mailbox: ProviderMailboxId,
+    /// The message.
+    pub message: ProviderMessageId,
+    /// The agent the mailbox belongs to.
+    pub agent: MacroUserIdStr<'static>,
+    /// The event's id, the same on every delivery attempt.
+    pub event_id: Uuid,
+    /// When the provider recorded it.
+    pub received_at: DateTime<Utc>,
+    /// The provider's verdict.
+    pub injection_risk: InjectionRisk,
+    /// What the screen decided.
+    pub disposition: Disposition,
+    /// The W3C `traceparent` of the delivery that noticed it.
+    pub traceparent: Option<String>,
+    /// Whether `mail.received` went out; a retry then only wakes.
+    pub published: bool,
+}
+
+/// Mail that woke, or will wake, the agent, as the agent reads them back to
+/// catch up after its event stream was down.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct WakeArrival {
+    /// The `mail.received` event's id; also the cursor for the next page.
+    pub event_id: Uuid,
+    /// The message.
+    pub message_id: ProviderMessageId,
+    /// When the mailbox received it.
+    pub received_at: DateTime<Utc>,
+    /// The provider's verdict.
+    pub injection_risk: InjectionRisk,
+}
+
+/// A page of [`WakeArrival`]s, oldest first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct WakeArrivals {
+    /// Oldest first.
+    pub arrivals: Vec<WakeArrival>,
+}
+
+/// How one provider delivery ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum Arrival {
+    /// Recorded with this disposition; a `Wake` is published and woken by
+    /// the relay.
+    Recorded(Disposition),
+    /// Already recorded by an earlier delivery.
+    Duplicate,
+    /// No agent mailbox has that provider mailbox.
+    UnknownMailbox,
+    /// Not inbound mail in that mailbox (an outbound copy, or the provider
+    /// reported another mailbox).
+    Ignored,
 }
