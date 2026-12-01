@@ -3,7 +3,7 @@ import { roles, wakeRole } from '../roles.ts';
 
 const file = 'config/models.json';
 
-test("the package's roles: Sol thinks little as the brain and hard as deep, quick is Hydrogen, decide is Jev, a call stays on Opus", () => {
+test("the package's roles: Sol thinks little as the brain and hard as deep, quick is Hydrogen, decide is Jev, a call is Sol at low", () => {
   expect(roles(undefined, file)).toEqual({
     brain: {
       model: { provider: 'openai', id: 'gpt-6.2-sol' },
@@ -23,7 +23,7 @@ test("the package's roles: Sol thinks little as the brain and hard as deep, quic
     },
     decide: { model: 'macro/jev' },
     call: {
-      model: { provider: 'anthropic', id: 'claude-opus-5-5' },
+      model: { provider: 'openai', id: 'gpt-6.2-sol' },
       thinking: 'low',
     },
     escalation: { afterFailedRuns: 2 },
@@ -50,12 +50,12 @@ test("a call runs on Pi, so a teammate's file may put it on any provider", () =>
   expect(
     roles(
       JSON.stringify({
-        call: { model: 'openai/gpt-6.2-sol', thinking: 'low' },
+        call: { model: 'anthropic/claude-opus-5-5', thinking: 'low' },
       }),
       file
     ).call
   ).toEqual({
-    model: { provider: 'openai', id: 'gpt-6.2-sol' },
+    model: { provider: 'anthropic', id: 'claude-opus-5-5' },
     thinking: 'low',
   });
 });
