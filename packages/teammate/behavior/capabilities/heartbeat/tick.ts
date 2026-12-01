@@ -1,5 +1,6 @@
 /**
- * One heartbeat tick: commit and sync the agent's repository, prune, and
+ * One heartbeat tick: commit the library's records and sync the agent's
+ * repository (never the agent's own changes), prune, and
  * snapshot what the agent watches; wake it when the snapshot changed and has
  * something in it. Otherwise nothing happens. The decision is pure; `beat` is
  * given everything it touches, so a whole tick runs in a test.
@@ -152,7 +153,7 @@ export type Beaten =
       readonly finished: Promise<Woke>;
     };
 
-export const syncMessage = 'sync: changes made outside a run';
+export const syncMessage = 'teammate: sync';
 
 /** One tick. It returns as soon as the agent is woken; `finished` is the rest. */
 export const beat = async (deps: Beat): Promise<Beaten> => {
