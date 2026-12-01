@@ -561,6 +561,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             mentions: vec!["id1".to_string(), "id2".to_string()],
             sender_ids: vec!["id1".to_string(), "id2".to_string()],
+            ..Default::default()
         },
         chat_search_args: UnifiedChatSearchArgs {
             terms: vec!["test".to_string()],
@@ -892,6 +893,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             mentions: vec!["id1".to_string(), "id2".to_string()],
             sender_ids: vec!["id1".to_string(), "id2".to_string()],
+            ..Default::default()
         },
         chat_search_args: UnifiedChatSearchArgs {
             terms: vec!["test".to_string()],

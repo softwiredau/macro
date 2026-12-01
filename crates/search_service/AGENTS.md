@@ -263,12 +263,22 @@ per-entity-type search plus a unified search across them — mounted into
   no operators. The web Search field waits for a word while every word is a
   minus word, and leaves local name matches that hold one out
   (`apps/web/src/features/next-soup/core/search-operators.ts`).
-- Find in a channel reads `from:` in the web app and sends its people as
-  `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
-  query (`channel_search_terms`), and its builder opts in with
-  `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
-  over the requested channel ids (`ids_only`). Unified search does not opt
-  in: a sender there still needs a word.
+- A search with no word runs only on filters that can list what it reaches
+  (`search_operators::lists_without_words`): channel messages narrowed by
+  sender, mention, thread or send date (`ChannelFilters::narrows_messages`),
+  and email narrowed by an email filter or operator. Anything else is
+  refused: an empty query with `EmptyQuery`, operators or minus words alone
+  with `OperatorsNeedAWord`. `/search/channel` reads the same filters
+  (`channel_search_terms`), so find in a channel lists `from:` alone. The
+  channel builder then matches every message its filters admit within the
+  caller's channel ids (`ids_only`), and channel names are not searched,
+  since a name says nothing of a message's sender, mentions or date.
+- Channel message send dates (`created_after`, `created_before`) are a script
+  over `created_at_millis` doc values (`utils::millis_between_query`), as the
+  email sent range is. They are search only: Soup expansion refuses them.
+- Unified results come newest first by `updated_at`, merged across OpenSearch
+  and the Postgres name searches, which have no score: there is no relevance
+  order to offer.
 - The typed conditions that are not thread states run in OpenSearch: text
   matches, labels and tags (`labels` terms or the nested tag filter, each name
   resolved for the caller in Postgres; a required name naming nothing matches

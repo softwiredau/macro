@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{
     MAX_CHANNEL_NAMES, SearchOperators, TagFilter, TypedConditions, apply_names,
-    apply_search_operators, reaches_beyond_email, read_search_operators,
+    apply_search_operators, lists_without_words, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
 use crate::api::search::terms::split_search_terms;
@@ -364,11 +364,28 @@ fn too_many_channel_names_are_refused() {
 fn operators_alone_search_email_alone() {
     let (filters, read, _) = apply("inbox:ana@example.com");
     assert!(read.terms.is_empty());
-    assert!(!reaches_beyond_email(&filters, false));
+    assert!(lists_without_words(&filters, false, true));
 
     let (filters, read, _) = apply("type:task status:in_progress");
     assert!(read.terms.is_empty());
-    assert!(reaches_beyond_email(&filters, false), "tasks match words");
+    assert!(
+        !lists_without_words(&filters, false, true),
+        "tasks match words"
+    );
+
+    let (filters, read, _) = apply("type:channel from:me");
+    assert!(read.terms.is_empty());
+    assert!(
+        lists_without_words(&filters, false, true),
+        "a sender narrows channel messages"
+    );
+
+    let (filters, read, _) = apply("type:channel");
+    assert!(read.terms.is_empty());
+    assert!(
+        !lists_without_words(&filters, false, true),
+        "nothing narrows the messages"
+    );
 }
 
 /// Names as a lookup resolved them for these tests.

@@ -168,6 +168,9 @@ impl From<UnifiedSearchArgs> for ChannelMessageSearchArgs {
             thread_ids: args.channel_message_search_args.thread_ids,
             mentions: args.channel_message_search_args.mentions,
             sender_ids: args.channel_message_search_args.sender_ids,
+            channel_types: args.channel_message_search_args.channel_types,
+            created_after_millis: args.channel_message_search_args.created_after_millis,
+            created_before_millis: args.channel_message_search_args.created_before_millis,
         }
     }
 }
@@ -314,6 +317,12 @@ pub struct UnifiedChannelMessageSearchArgs {
     pub thread_ids: Vec<String>,
     pub mentions: Vec<String>,
     pub sender_ids: Vec<String>,
+    /// Only messages in channels of these types.
+    pub channel_types: Vec<String>,
+    /// Only messages sent at or after this time, in epoch milliseconds.
+    pub created_after_millis: Option<i64>,
+    /// Only messages sent before this time, in epoch milliseconds.
+    pub created_before_millis: Option<i64>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -627,6 +636,7 @@ impl From<Hit<UnifiedSearchIndex>> for SearchHit {
                     channel_message_id: a.message_id,
                     thread_id: (a.thread_id != a.message_id).then_some(a.thread_id),
                     sender_id: a.sender_id,
+                    mentioned_user_ids: super::channels::mentioned_user_ids(a.mentions),
                     created_at: millis_to_datetime(a.created_at_millis).unwrap_or_default(),
                     updated_at: millis_to_datetime(a.updated_at_millis).unwrap_or_default(),
                 })),
