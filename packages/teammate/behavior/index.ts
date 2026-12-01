@@ -57,11 +57,13 @@ import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { mailboxHandlers } from './events/handlers/mailbox.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
+import { mailboxSources } from './events/sources/mailbox.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -154,6 +156,7 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  const mailboxEvents = mailboxSources(mailbox.decorations);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -200,7 +203,9 @@ export const assistant = (
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
     .use(mailbox)
+    .use(mailboxEvents)
     .use(mailboxCapabilities)
+    .use(mailboxHandlers(mailboxEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

@@ -15,6 +15,7 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { arrivedWake } from '../../capabilities/mailbox/prompt.ts';
 import {
   appraisePrompt,
   reflectPrompt,
@@ -129,6 +130,12 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+});
+
+test('mail arrived', () => {
+  expect(
+    arrivedWake({ messageId: 'mail-1', injectionRisk: 'medium' })
+  ).toMatchSnapshot('mail arrived, wake');
 });
 
 test('people card', () => {
