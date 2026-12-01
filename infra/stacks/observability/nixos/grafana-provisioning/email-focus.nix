@@ -3,7 +3,7 @@
 # graph cannot drift apart.
 #
 # The worker publishes the metrics to CloudWatch as `Macro/EmailFocus`, by
-# `Environment` (services/email_focus_worker/src/metrics.rs), once a minute;
+# `Environment` (services/email_focus_service/src/metrics.rs), once a minute;
 # every counter goes out each minute, 0 when idle. Each check becomes a
 # critical and a warning rule (`<uid>-crit`, `<uid>-warn`) in the "Email Focus"
 # group and one panel. The rules notify through GoAlert and never page: they
