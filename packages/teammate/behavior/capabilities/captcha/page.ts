@@ -172,6 +172,12 @@ export type Injected = {
   readonly callbacksFound: number;
   /** reCAPTCHA v3: `grecaptcha.execute` now answers with the token. */
   readonly executeAnswered: boolean;
+  /**
+   * The longest delay of the timers the callback set while it ran, up to
+   * {@link settleMs}: a page that moves on a timer (`setTimeout(next, 2000)`)
+   * is waited for that long. 0 when it set none.
+   */
+  readonly timerMs: number;
 };
 
 /** Where each kind's widget keeps its token. */
@@ -205,7 +211,7 @@ export const injectToken = (
   }
 ): Promise<Injected> =>
   page.evaluate(
-    ({ names, token, callback, v3, v2, siteKey }) => {
+    ({ names, token, callback, v3, v2, siteKey, settleMs }) => {
       const scope = globalThis as unknown as PageGlobals;
       let filled = 0;
       for (const name of names) {
@@ -349,6 +355,7 @@ export const injectToken = (
       if (functions.size === 0)
         return {
           ...found,
+          timerMs: 0,
           callback:
             callbackFrom === 'dataCallback'
               ? ('missing' as const)
@@ -356,19 +363,41 @@ export const injectToken = (
         };
       let ran = false;
       let threw = false;
-      for (const [run, holder] of functions) {
-        try {
-          (run as (this: unknown, token: string) => unknown).call(
-            holder,
-            token
-          );
-          ran = true;
-        } catch {
-          threw = true;
+      // The timers the callback sets while it runs, seen through the page's
+      // own setTimeout, which is put back as soon as it returns.
+      let timerMs = 0;
+      type SetTimeout = (
+        run: unknown,
+        ms?: number,
+        ...rest: unknown[]
+      ) => unknown;
+      const pageTimeout = scope.setTimeout as SetTimeout;
+      const timers: SetTimeout = (run, ms, ...rest) => {
+        const delay = Number(ms ?? 0);
+        if (Number.isFinite(delay) && delay <= settleMs)
+          timerMs = Math.max(timerMs, delay);
+        return pageTimeout.call(scope, run, ms, ...rest);
+      };
+      (scope as Record<string, unknown>).setTimeout = timers;
+      try {
+        for (const [run, holder] of functions) {
+          try {
+            (run as (this: unknown, token: string) => unknown).call(
+              holder,
+              token
+            );
+            ran = true;
+          } catch {
+            threw = true;
+          }
         }
+      } finally {
+        if (scope.setTimeout === timers)
+          (scope as Record<string, unknown>).setTimeout = pageTimeout;
       }
       return {
         ...found,
+        timerMs,
         callback: ran
           ? ('ran' as const)
           : threw
@@ -383,6 +412,7 @@ export const injectToken = (
       v3: challenge.kind === 'recaptchaV3',
       v2: challenge.kind === 'recaptchaV2',
       siteKey: challenge.siteKey,
+      settleMs,
     }
   );
 
@@ -487,19 +517,24 @@ export type Activity = ReturnType<typeof watchActivity>;
 /**
  * Waits for the page to navigate or settle after a token, up to
  * {@link settleMs}. A page whose widget callback ran (`activity` given) is
- * looked at after {@link quickSettleMs} instead, unless it is still busy
- * then (a request in flight, a navigation under way): then the wait goes on
+ * looked at after {@link quickSettleMs} instead, or just after the longest
+ * timer its callback set (`timerMs`), unless it is still busy then (a
+ * request in flight, a navigation under way): then the wait goes on
  * until it is quiet, it navigates, or {@link settleMs} is up, so a slow
  * redirect is still caught.
  */
 export const settle = async (
   page: Page,
   from: string,
-  activity?: Activity
+  activity?: Activity,
+  timerMs = 0
 ): Promise<void> => {
   let moved = false;
   const navigated = page
-    .waitForURL((url) => url.href !== from, { timeout: settleMs })
+    .waitForURL((url) => url.href !== from, {
+      timeout: settleMs,
+      waitUntil: 'commit',
+    })
     .then(
       () => {
         moved = true;
@@ -511,7 +546,10 @@ export const settle = async (
   if (activity === undefined) await navigated;
   else {
     const start = Date.now();
-    await Promise.race([navigated, Bun.sleep(quickSettleMs)]);
+    await Promise.race([
+      navigated,
+      Bun.sleep(Math.min(settleMs, Math.max(quickSettleMs, timerMs + quietMs))),
+    ]);
     if (!moved)
       await Promise.race([
         navigated,

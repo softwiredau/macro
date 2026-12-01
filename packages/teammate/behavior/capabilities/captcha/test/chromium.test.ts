@@ -122,7 +122,7 @@ const needs = {
         trace,
         endpoint,
         watchMs: submitWatchMs,
-        onWatching: watching.resolve,
+        onWatching: () => watching.resolve(),
       },
       watch,
       parent
@@ -306,6 +306,7 @@ test.skipIf(!available)(
       'captcha.callback_from': 'config',
       'captcha.callbacks_found': 1,
       'captcha.execute_answered': false,
+      'captcha.callback_timer_ms': 0,
     });
   }
 );
@@ -507,6 +508,21 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
+  'a page whose callback moves on two seconds later, on a timer, is solved by navigating',
+  async () => {
+    await open('/recaptcha-timer-redirect');
+    expect(
+      await solveOnPage(needs, {
+        solveId: 'solve-timer-redirect',
+        runId: 'run-1',
+      })
+    ).toEqual({ outcome: 'solved', evidence: 'navigated' });
+    expect(applied.at(-1)?.['captcha.callback_timer_ms']).toBe(2_000);
+    expect(appliedMs.at(-1)).toBeLessThan(settleMs);
+  }
+);
+
+test.skipIf(!available)(
   "the page's own submit after a solve is recorded: method, path, status and its error code",
   async () => {
     await open('/signup-submit');
@@ -536,6 +552,7 @@ test.skipIf(!available)(
       expect(span).toEqual({
         'captcha.run_id': 'run-7',
         'captcha.solve_id': 'solve-submit',
+        'captcha.submit.watch_started_after_ms': expect.any(Number),
         'captcha.submit.seen': true,
         'http.request.method': 'POST',
         'server.address': '127.0.0.1',
@@ -569,6 +586,7 @@ test.skipIf(!available)(
     ).toEqual({
       'captcha.run_id': 'run-8',
       'captcha.solve_id': 'solve-no-submit',
+      'captcha.submit.watch_started_after_ms': expect.any(Number),
       'captcha.submit.seen': false,
       'captcha.submit.unseen_why': 'timeout',
     });
@@ -586,7 +604,12 @@ test.skipIf(!available)(
     const targetId = await targetIdOf(page);
     const watching = Promise.withResolvers<void>();
     const done = watchPageSubmit(
-      { trace, endpoint, watchMs: 30_000, onWatching: watching.resolve },
+      {
+        trace,
+        endpoint,
+        watchMs: 30_000,
+        onWatching: () => watching.resolve(),
+      },
       {
         targetId,
         runId: 'run-9',
@@ -614,7 +637,7 @@ test.skipIf(!available)('a stopped watch ends at once', async () => {
       endpoint,
       watchMs: 30_000,
       signal: stop.signal,
-      onWatching: watching.resolve,
+      onWatching: () => watching.resolve(),
     },
     {
       targetId,
