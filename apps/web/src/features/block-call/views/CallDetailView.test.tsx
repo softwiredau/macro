@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
       roomName: 'room',
       discussion: { kind: 'call_chat', call_id: 'call-1' },
       shareWithTeam: false,
+      recordingEnabled: true,
       startedAt: '2026-10-02T00:00:00Z',
       transcript: [],
     } satisfies CallRecord,
