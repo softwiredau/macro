@@ -35,6 +35,12 @@ pub enum WorkLogKind {
     /// The teammate signed in to a site with a vault credential; its runtime
     /// wrote this.
     SignIn,
+    /// The teammate changed its own layer (principles, persona, standing
+    /// instructions); its runtime wrote this, with the commit in `detail`.
+    SelfChange,
+    /// Someone on the teammate's team asked to revert one of its self
+    /// changes; Macro wrote this, and the teammate acts on it.
+    RevertRequested,
 }
 
 /// An entity a row touched.

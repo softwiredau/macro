@@ -5,11 +5,12 @@ use std::collections::HashMap;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::EntityType;
 use tracing::{Level, field::Empty};
+use uuid::Uuid;
 
 use super::{
     models::{
-        EntityLink, MAX_PAGE, NewWorkLog, WorkLogCursor, WorkLogError, WorkLogKind, WorkLogPage,
-        WriteOutcome,
+        EntityLink, MAX_PAGE, NewWorkLog, WorkLogCursor, WorkLogEntry, WorkLogError, WorkLogKind,
+        WorkLogPage, WriteOutcome,
     },
     ports::{EntityVisibility, WorkLogRepo},
 };
@@ -40,9 +41,13 @@ impl<R: WorkLogRepo, V: EntityVisibility> WorkLogService<R, V> {
         err(level = Level::INFO)
     )]
     pub async fn write_from_runtime(&self, row: NewWorkLog) -> Result<WriteOutcome, WorkLogError> {
-        if matches!(row.kind, WorkLogKind::TakeOver | WorkLogKind::HandBack) {
+        if matches!(
+            row.kind,
+            WorkLogKind::TakeOver | WorkLogKind::HandBack | WorkLogKind::RevertRequested
+        ) {
             return Err(WorkLogError::InvalidInput(
-                "take-overs are recorded by Macro, not the teammate".to_string(),
+                "take-overs and revert requests are recorded by Macro, not the teammate"
+                    .to_string(),
             ));
         }
         let row = row.validated()?;
@@ -76,6 +81,70 @@ impl<R: WorkLogRepo, V: EntityVisibility> WorkLogService<R, V> {
             .ok_or(WorkLogError::Conflict)?;
         tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         Ok(outcome)
+    }
+
+    /// Ask the teammate to revert one of its self changes, for someone on its
+    /// team. The request is a row of its own, with an id derived from the
+    /// change's, so asking twice stores one request. The teammate checks
+    /// that the change is its own and who asked before it reverts anything.
+    #[tracing::instrument(
+        name = "teammate.work_log.request_revert",
+        skip_all,
+        fields(outcome = Empty),
+        err(level = Level::INFO)
+    )]
+    pub async fn request_revert(
+        &self,
+        reader: &MacroUserIdStr<'_>,
+        agent: &MacroUserIdStr<'static>,
+        change: Uuid,
+    ) -> Result<WriteOutcome, WorkLogError> {
+        let team_id = self
+            .repo
+            .shared_team(agent, reader)
+            .await
+            .map_err(internal)?
+            .ok_or(WorkLogError::NotFound("teammate"))?;
+        let row = NewWorkLog {
+            id: revert_request_id(change),
+            agent: agent.clone(),
+            team_id,
+            wake_id: None,
+            task_id: None,
+            kind: WorkLogKind::RevertRequested,
+            summary: "Asked to revert a change to how the teammate works".to_string(),
+            detail: Some(serde_json::json!({
+                "selfChange": change,
+                "by": reader.0.as_ref(),
+            })),
+            links: Vec::new(),
+            occurred_at: None,
+        };
+        self.write_system(row).await
+    }
+
+    /// The revert requests in the teammate's newest rows, newest first: what
+    /// its runtime polls for.
+    #[tracing::instrument(
+        name = "teammate.work_log.revert_requests",
+        skip_all,
+        fields(requests = Empty),
+        err(level = Level::INFO)
+    )]
+    pub async fn revert_requests(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<WorkLogEntry>, WorkLogError> {
+        let requests: Vec<WorkLogEntry> = self
+            .repo
+            .page(agent, None, MAX_PAGE)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|entry| entry.kind == WorkLogKind::RevertRequested)
+            .collect();
+        tracing::Span::current().record("requests", requests.len());
+        Ok(requests)
     }
 
     /// A page of the teammate's log for a reader on its team. Links and the
@@ -167,6 +236,14 @@ impl<R: WorkLogRepo, V: EntityVisibility> WorkLogService<R, V> {
         seen.insert(link.clone(), visible);
         Ok(visible)
     }
+}
+
+/// The namespace revert request ids are derived in.
+const REVERT_NAMESPACE: Uuid = Uuid::from_u128(0x6b1e_2f0a_9c3d_4e5f_8a7b_1c2d_3e4f_5a6b);
+
+/// The id of the request to revert `change`: the same for every ask.
+pub fn revert_request_id(change: Uuid) -> Uuid {
+    Uuid::new_v5(&REVERT_NAMESPACE, change.as_bytes())
 }
 
 fn task_link(row: &NewWorkLog) -> Option<EntityLink> {

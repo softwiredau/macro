@@ -26,7 +26,7 @@ use macro_authorization::{
     AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
     MacroAuthorizationState,
 };
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::{cowlike::CowLike as _, user_id::MacroUserIdStr};
 use teammate_billing::{
     domain::{
         models::{WAKE_HEADER, WakeId, WakeStamp},
@@ -170,6 +170,10 @@ pub(crate) fn router(state: TeammateRoutes) -> Router {
     Router::new()
         .route("/brain/teammate/wakes/{wake_id}/finish", post(finish))
         .route("/brain/teammate/work-log", post(write_work_log))
+        .route(
+            "/brain/teammate/work-log/revert-requests",
+            axum::routing::get(revert_requests),
+        )
         .with_state(Arc::new(state))
 }
 
@@ -305,6 +309,7 @@ enum RuntimeKind {
     Note,
     Captcha,
     SignIn,
+    SelfChange,
 }
 
 #[derive(serde::Deserialize)]
@@ -378,6 +383,7 @@ async fn write_work_log(
                 RuntimeKind::Note => WorkLogKind::Note,
                 RuntimeKind::Captcha => WorkLogKind::Captcha,
                 RuntimeKind::SignIn => WorkLogKind::SignIn,
+                RuntimeKind::SelfChange => WorkLogKind::SelfChange,
             },
             summary: body.summary,
             detail: body.detail,
@@ -449,6 +455,110 @@ impl<Auth> FromRef<WorkLogReads<Auth>> for MacroAuthorizationState<Auth> {
     }
 }
 
+/// `GET /brain/teammate/work-log/revert-requests`: the requests to revert one
+/// of its self changes among the teammate's newest rows, for its runtime to
+/// act on. The runtime checks each change is its own and who asked.
+async fn revert_requests(State(state): State<Arc<TeammateRoutes>>, headers: HeaderMap) -> Response {
+    let span = tracing::info_span!(
+        "teammate.work_log.revert_requests_request",
+        agent.user.id = Empty,
+        agent.team.id = Empty,
+        outcome = Empty,
+        http.response.status_code = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let brain = match caller(&state, &headers, &span).await {
+            Ok(brain) => brain,
+            Err(response) => return response,
+        };
+        match state.work_log.revert_requests(&brain.user_id).await {
+            Ok(requests) => {
+                span.record("outcome", "read");
+                span.record("http.response.status_code", 200);
+                Json(serde_json::json!({ "requests": requests })).into_response()
+            }
+            Err(error) => {
+                tracing::error!(parent: &span, error = ?error, "could not read revert requests");
+                refusal(
+                    &span,
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "unavailable",
+                    "try again",
+                )
+            }
+        }
+    }
+    .instrument(span.clone())
+    .await
+}
+
+/// `POST /teammates/{agent_user_id}/work-log/{log_id}/revert`, for people on
+/// the teammate's team: ask it to revert the self change that row records.
+/// Asking twice stores one request. 202: the teammate acts on its next poll.
+async fn request_revert<Auth>(
+    State(state): State<WorkLogReads<Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path((agent_user_id, log_id)): Path<(String, Uuid)>,
+) -> Response
+where
+    Auth: MacroAuthorizationService,
+{
+    let span = tracing::info_span!(
+        "teammate.work_log.revert_request",
+        agent.user.id = %agent_credentials::telemetry_id(&agent_user_id),
+        work_log.id = %log_id,
+        http.response.status_code = Empty,
+        outcome = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let Ok(agent) = MacroUserIdStr::parse_from_str(&agent_user_id) else {
+            return refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such teammate",
+            );
+        };
+        let agent = agent.into_owned();
+        let reader = &caller.authorization.user.macro_user_id;
+        match state.work_log.request_revert(reader, &agent, log_id).await {
+            Ok(_) => {
+                span.record("http.response.status_code", 202);
+                span.record("outcome", "requested");
+                StatusCode::ACCEPTED.into_response()
+            }
+            Err(WorkLogError::NotFound(_)) => refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such teammate",
+            ),
+            Err(WorkLogError::InvalidInput(message)) => {
+                refusal(&span, StatusCode::BAD_REQUEST, "invalid_input", &message)
+            }
+            Err(WorkLogError::Conflict) => refusal(
+                &span,
+                StatusCode::CONFLICT,
+                "conflict",
+                "that request id belongs to another row",
+            ),
+            Err(error @ WorkLogError::Internal(_)) => {
+                tracing::error!(parent: &span, error = ?error, "could not request a revert");
+                refusal(
+                    &span,
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "unavailable",
+                    "try again",
+                )
+            }
+        }
+    }
+    .instrument(span.clone())
+    .await
+}
+
 /// `GET /teammates/{agent_user_id}/work-log`, for people on the teammate's
 /// team: the DM Activity tab's data.
 pub(crate) fn work_log_reads_router<Auth>(state: WorkLogReads<Auth>) -> Router
@@ -459,6 +569,10 @@ where
         .route(
             "/teammates/{agent_user_id}/work-log",
             get(read_work_log::<Auth>),
+        )
+        .route(
+            "/teammates/{agent_user_id}/work-log/{log_id}/revert",
+            post(request_revert::<Auth>),
         )
         .with_state(state)
 }

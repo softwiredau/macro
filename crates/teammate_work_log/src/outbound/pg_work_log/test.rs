@@ -150,3 +150,59 @@ async fn the_runtime_cannot_link_what_it_cannot_see_or_claim_a_take_over(pool: P
         .unwrap();
     assert_eq!(stored, 0);
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn the_team_asks_once_to_revert_a_self_change_and_the_teammate_reads_the_request(
+    pool: PgPool,
+) {
+    let service = WorkLogService::new(PgWorkLog::new(pool.clone()), Visibility);
+    let change = service
+        .write_from_runtime(NewWorkLog {
+            kind: WorkLogKind::SelfChange,
+            summary: "Changed my principles: shorter replies in channels".to_string(),
+            task_id: None,
+            links: Vec::new(),
+            detail: Some(serde_json::json!({ "commit": "abc123", "files": ["PRINCIPLES.md"] })),
+            ..note(7, Vec::new())
+        })
+        .await
+        .unwrap();
+    assert_eq!(change, WriteOutcome::Written);
+    let asked = service
+        .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(7))
+        .await
+        .unwrap();
+    assert_eq!(asked, WriteOutcome::Written);
+    let again = service
+        .request_revert(&user(OWNER), &user(AGENT), Uuid::from_u128(7))
+        .await
+        .unwrap();
+    assert_eq!(again, WriteOutcome::Replayed);
+    let requests = service.revert_requests(&user(AGENT)).await.unwrap();
+    assert_eq!(requests.len(), 1);
+    let detail = requests[0].detail.clone().unwrap();
+    assert_eq!(detail["selfChange"], serde_json::json!(Uuid::from_u128(7)));
+    assert_eq!(detail["by"], serde_json::json!(OWNER));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("work_log"))
+)]
+async fn only_the_team_asks_for_a_revert_and_never_the_teammate_itself(pool: PgPool) {
+    let service = WorkLogService::new(PgWorkLog::new(pool.clone()), Visibility);
+    let stranger = service
+        .request_revert(&user(STRANGER), &user(AGENT), Uuid::from_u128(7))
+        .await;
+    assert!(matches!(stranger, Err(WorkLogError::NotFound(_))));
+    let runtime = service
+        .write_from_runtime(NewWorkLog {
+            kind: WorkLogKind::RevertRequested,
+            ..note(8, Vec::new())
+        })
+        .await;
+    assert!(matches!(runtime, Err(WorkLogError::InvalidInput(_))));
+}
