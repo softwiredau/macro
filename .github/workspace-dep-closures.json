@@ -2385,6 +2385,7 @@
       "crates/harness_token",
       "crates/harnessd_protocol",
       "crates/invite_email",
+      "crates/ip_extractor",
       "crates/item_filters",
       "crates/kafka_util",
       "crates/last_online_tracker",
