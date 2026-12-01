@@ -54,6 +54,7 @@ describe('settings navigation', () => {
     expect(SETTINGS_TAB_GROUPS[1].items.map((item) => item.tab)).toEqual([
       'Email',
       'Calendar',
+      'Calls',
       'Agents',
       'Routines',
       'CRM',

@@ -163,3 +163,19 @@ describe('Routines settings', () => {
     touch.current = false;
   });
 });
+
+describe('Calls settings', () => {
+  // Off, every call stays recorded with no notice, so the page that changes
+  // that is hidden and its link lands nowhere.
+  it.each([true, false])('follows its rollout flag: %s', (enabled) => {
+    const tabs = createRoot((cleanup) => {
+      dispose = cleanup;
+      flagEnabled = () => enabled;
+      return useSettingsTabs();
+    });
+
+    expect(tabs.isAvailable('Calls')).toBe(enabled);
+    expect(tabs.flatTabs().some((item) => item.tab === 'Calls')).toBe(enabled);
+    expect(settingsSlugToTab('calls')).toBe('Calls');
+  });
+});
