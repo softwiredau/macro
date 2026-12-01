@@ -19,6 +19,8 @@ import { captchaContext } from './capabilities/captcha/context.ts';
 import { captchaCapabilities } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { credentialsContext } from './capabilities/credentials/context.ts';
+import { credentialsCapabilities } from './capabilities/credentials/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
@@ -53,6 +55,7 @@ import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { credentialsHandlers } from './events/handlers/credentials.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
@@ -63,6 +66,7 @@ import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
+import { credentialsSources } from './events/sources/credentials.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -157,6 +161,8 @@ export const assistant = (
     storeSecret({ ...base, ...secrets.decorations }, input)
   );
   const captcha = captchaContext(base, browser.decorations.browser);
+  const credentials = credentialsContext(base);
+  const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
   const built = behavior()
     .decorate(base)
@@ -203,6 +209,10 @@ export const assistant = (
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
+    .use(credentials)
+    .use(credentialsEvents)
+    .use(credentialsCapabilities)
+    .use(credentialsHandlers(credentialsEvents))
     .use(mailbox)
     .use(mailboxCapabilities)
     // What every wake's system prompt ends with, after the charter, always in this order.
