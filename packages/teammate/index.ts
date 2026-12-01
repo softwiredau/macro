@@ -19,6 +19,7 @@ import {
 import { authorized } from './behavior/agent/authority.ts';
 import {
   budgeted,
+  budgetOwner,
   capped,
   fileLedger,
   recordSpend,
@@ -50,7 +51,6 @@ import {
 import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
-const budgetOwner = 'budget';
 /** Where a script's process finds the wake it runs in (the secrets capability's session id). */
 const wakeVariable = 'MUPPET_WAKE_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';

@@ -22,6 +22,8 @@ export const Settings = z.object({
   budgetUsdPerRun: z.number().positive().optional(),
   /** The most the owner's day may spend, in USD; no wake starts past it until the next day. 50 if unset. */
   budgetUsdPerDay: z.number().positive().optional(),
+  /** How many of its jobs run at once (one of them on the computer at most); 3 if unset. */
+  jobPool: z.number().int().min(1).max(10).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

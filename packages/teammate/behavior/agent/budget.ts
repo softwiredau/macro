@@ -93,8 +93,13 @@ export const fileLedger = ({
 });
 
 /** The owner's calendar day at `now`. */
-const dayAt = (now: Temporal.Instant, timeZone: string): Temporal.PlainDate =>
-  now.toZonedDateTimeISO(timeZone).toPlainDate();
+/** Where the ledger lives: the run bucket's `budget` directory. */
+export const budgetOwner = 'budget';
+
+export const dayAt = (
+  now: Temporal.Instant,
+  timeZone: string
+): Temporal.PlainDate => now.toZonedDateTimeISO(timeZone).toPlainDate();
 
 /** What Claude's `record` reports when a run ends; anything else it records is not a spend. */
 const Finished = z.object({
@@ -179,3 +184,22 @@ export const budgeted = ({
     },
   };
 };
+
+/**
+ * Why no new job may start now: the owner's day has spent its cap. Jobs
+ * already running go on; a wake past the cap is refused (`budgeted`).
+ */
+export const capHold = async ({
+  ledger,
+  caps,
+  clock,
+  timeZone,
+}: {
+  readonly ledger: Pick<Ledger, 'spent'>;
+  readonly caps: Pick<Caps, 'perDayUsd'>;
+  readonly clock: Pick<Clock, 'now'>;
+  readonly timeZone: string;
+}): Promise<string | undefined> =>
+  (await ledger.spent(dayAt(clock.now(), timeZone))) >= caps.perDayUsd
+    ? 'daily cap'
+    : undefined;

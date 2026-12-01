@@ -138,6 +138,9 @@ export const later = ({
             }),
         now: clock.now(),
         ...(traceparent === undefined ? {} : { traceparent }),
+        ...(asked.priority === undefined ? {} : { priority: asked.priority }),
+        ...(asked.computer === undefined ? {} : { computer: asked.computer }),
+        ...(asked.role === undefined ? {} : { role: asked.role }),
       });
       // Saved first: only then may anyone be told the agent is on it.
       await jobs.change(jobId, () => digest);
@@ -198,8 +201,9 @@ export const later = ({
 
 /**
  * Hands yourself a task to do in a run of its own, and returns its id at
- * once. You work on one task at a time: a task handed over while another
- * runs waits its turn, and `listLater` says where it is in line.
+ * once. A few tasks run at once, the most urgent first, and only one of
+ * them on the computer: a task handed over when that is full waits its
+ * turn, and `listLater` says where it is in line and why it waits.
  *
  * Use it for anything longer than a lookup, and for anything on your
  * computer (the browser, a CAPTCHA, the desktop): a reply run or a call only
@@ -210,7 +214,11 @@ export const later = ({
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only
  * once the task is saved. Don't post your own. `ack` in the result says
- * whether it got there.
+ * whether it got there. `priority` is urgent, high, normal (the default) or
+ * low; urgent goes first but never stops a running task. Set `computer:
+ * true` for anything on your computer (the browser, a CAPTCHA, the
+ * desktop); a task without it isn't given the computer. `role` is the
+ * model role it runs on: brain (the default), quick, vision or deep.
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,
@@ -220,6 +228,9 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
+    readonly priority?: 'urgent' | 'high' | 'normal' | 'low';
+    readonly computer?: boolean;
+    readonly role?: 'brain' | 'quick' | 'vision' | 'deep';
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');

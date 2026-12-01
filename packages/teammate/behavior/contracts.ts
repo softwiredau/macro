@@ -18,6 +18,12 @@ export type WorkRequest = {
   readonly root?: string;
   /** A line saying the agent is on it, posted in that conversation only once the task is saved. */
   readonly ack?: string;
+  /** How soon it should run: urgent, high, normal (the default) or low. */
+  readonly priority?: 'urgent' | 'high' | 'normal' | 'low';
+  /** Whether it needs the computer (the browser, a CAPTCHA, the desktop). One such task runs at a time. */
+  readonly computer?: boolean;
+  /** The model role to run it on: brain (the default), quick, vision or deep. Never a model's name. */
+  readonly role?: 'brain' | 'quick' | 'vision' | 'deep';
 };
 
 /** Whether the acknowledgement reached the conversation. */

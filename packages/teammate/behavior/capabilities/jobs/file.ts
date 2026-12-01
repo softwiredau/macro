@@ -29,10 +29,12 @@ import {
   type Digest,
   Digest as DigestSchema,
   digestVersion,
+  Priority,
   Report,
   Role,
   Run,
   Status,
+  Waiting,
 } from './digest.ts';
 
 /** A delivery, as the header says it. */
@@ -52,6 +54,12 @@ export const JobHeader = z
     id: z.string(),
     label: z.string(),
     status: Status,
+    /** Why it is due and still waiting, while it is. */
+    waiting: Waiting.optional(),
+    /** How soon it should run, kept in step with its Macro task's priority. */
+    priority: Priority.default('normal'),
+    /** Whether it needs the computer: one such job runs at a time. */
+    computer: z.boolean().default(false),
     /** Who asked, if a person did. */
     requested_by: z.string().optional(),
     /** The conversation it was asked in, and the thread it reports in. */
@@ -151,6 +159,9 @@ export const toFile = (digest: Digest): string => {
     id: digest.id,
     label: digest.label,
     status: digest.status,
+    waiting: digest.waiting,
+    priority: digest.priority,
+    computer: digest.computer,
     requested_by: digest.asker?.userId,
     channel: digest.asker?.channelId,
     thread: digest.asker?.root,
@@ -300,7 +311,10 @@ export const fromFile = (text: string, id: string): FromFile => {
     asker,
     macroTaskId: header.macro_task_id,
     role: header.role,
+    priority: header.priority,
+    computer: header.computer,
     status: header.status,
+    waiting: header.waiting,
     queuedAt: header.queued_at,
     notBefore: header.not_before,
     updatedAt: header.updated_at,
