@@ -28,8 +28,12 @@ index, so it is searched only under Name / NameContent. */
   include_crm?: boolean;
   /** How to match the search terms. 'exact' for precise case-sensitive phrase matches, 'partial' for prefix/partial matches. REQUIRED field. */
   match_type: MatchType;
-  /** The search query string. Must not be empty; one character is enough.
-It reads operators that choose what to search, each narrowing the
+  /** The search query string; one character is enough. It may be empty
+only when the filters alone can list what the search reaches: channel
+messages narrowed by `channel_filters` sender, mention, thread or date
+filters, and email narrowed by an email filter or operator; any other
+empty query is refused with a 400. Results come newest first by last
+update, never by relevance. It reads operators that choose what to search, each narrowing the
 search to the kinds it applies to: `type:` `doc`, `task`, `email`,
 `channel`, `call`, `folder`, `agent` or `calendar`; `status:` a task's
 (`not_started`, `in_progress`, `in_review`, `completed`, `canceled`)
@@ -45,9 +49,10 @@ either a or b), except that two `from:` on calls are refused with a
 word or quoted phrase (`-draft`, `-"team lunch"`) leaves out every
 item that word would match as a search term, in each kind the search
 reaches (mail holding it in any part); a minus inside a word
-(`e-mail`) or doubled (`--force`) is part of the word. Only a search
-of email alone runs on operators or minus words with no word beside
-them; any other is refused with a 400.
+(`e-mail`) or doubled (`--force`) is part of the word. Operators or
+minus words with no word beside them run under the rule an empty
+query does (`type:channel from:me` lists the caller's messages); any
+other is refused with a 400.
 When the search reaches email it also reads Gmail's operators:
 `subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,
 `signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,

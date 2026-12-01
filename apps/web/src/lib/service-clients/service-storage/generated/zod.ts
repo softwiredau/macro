@@ -56582,7 +56582,9 @@ export const postItemsSoupBody = zod
         ends_after: zod.iso
           .datetime({})
           .nullish()
-          .describe('Include master events ending after this instant.'),
+          .describe(
+            'Include master events ending after this instant. Listing only: search\nignores it.'
+          ),
         organizers: zod
           .array(zod.string())
           .optional()
@@ -56590,7 +56592,9 @@ export const postItemsSoupBody = zod
         starts_before: zod.iso
           .datetime({})
           .nullish()
-          .describe('Include master events starting before this instant.'),
+          .describe(
+            'Include master events starting before this instant. Listing only:\nsearch ignores it.'
+          ),
         statuses: zod
           .array(zod.string())
           .optional()
@@ -56649,8 +56653,18 @@ export const postItemsSoupBody = zod
           .array(zod.string())
           .optional()
           .describe(
-            "Channel types to filter by. Examples: ['public'], ['direct_message', 'private']. Empty to search all channel types."
+            "Channel types to filter by, for channel names and messages alike.\nExamples: ['public'], ['direct_message', 'private']. Empty to search all\nchannel types."
           ),
+        created_after: zod.iso
+          .datetime({})
+          .nullish()
+          .describe(
+            'Only messages sent at or after this instant. Search only.'
+          ),
+        created_before: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('Only messages sent before this instant. Search only.'),
         importance: zod
           .boolean()
           .nullish()
@@ -56667,7 +56681,7 @@ export const postItemsSoupBody = zod
           .array(zod.string())
           .optional()
           .describe(
-            "Channel user mentions to search for. Examples: ['@username']. Empty if not filtering by mentions."
+            "Only messages that @-mention one of these users, by Macro user id.\nExamples: ['macro|user@example.com']. Empty if not filtering by\nmentions."
           ),
         notification_filters: zod
           .object({
@@ -56696,7 +56710,7 @@ export const postItemsSoupBody = zod
           .array(zod.string())
           .optional()
           .describe(
-            "Sender IDs to search within. Examples: ['user1']. Empty to search all accessible senders."
+            "Only messages sent by one of these users, by Macro user id. Examples:\n['macro|user@example.com']. Empty to search every sender."
           ),
         team_id: zod
           .string()
@@ -56708,7 +56722,7 @@ export const postItemsSoupBody = zod
           .array(zod.string())
           .optional()
           .describe(
-            "Channel thread IDs to search within. Examples: ['thread123']. Empty to search all threads."
+            "Thread ids to search within: the id of each thread's root message,\nwhich matches the root and every reply. Examples:\n['0199...']. Empty to search all threads."
           ),
       })
       .optional()

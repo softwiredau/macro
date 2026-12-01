@@ -491,6 +491,8 @@ export * from './channelAccessRequestStatus';
 export * from './channelBotParticipant';
 export * from './channelBotParticipantLeftAt';
 export * from './channelFilters';
+export * from './channelFiltersCreatedAfter';
+export * from './channelFiltersCreatedBefore';
 export * from './channelFiltersImportance';
 export * from './channelFiltersIsParticipant';
 export * from './channelFiltersOrgId';
