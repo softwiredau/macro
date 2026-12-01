@@ -21,6 +21,7 @@ import {
   failedResult,
   type ScreenDriver,
 } from './computer.ts';
+import { toolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 
 /** The name of the agent's own MCP server, which no server it is given may take. */
@@ -163,7 +164,7 @@ export const agentClaude = ({
           async ({ source }) => {
             const executed = await state.code.execute(source, { wakeId: id });
             return {
-              content: [{ type: 'text', text: JSON.stringify(executed) }],
+              content: [...toolContent(executed)],
               isError: executed.kind === 'failed',
             };
           }
