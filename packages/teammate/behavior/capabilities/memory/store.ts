@@ -5,8 +5,8 @@
  * changed, and a file that is gone, or an area that moved, drops out.
  */
 import { z } from 'zod';
-import type { Base } from '../../context/index.ts';
 import { readJson, writeJson } from '../../context/disk.ts';
+import type { Base } from '../../context/index.ts';
 import { type Layout, Scope, scopes } from './config.ts';
 import { type Entry, extension, parse } from './entry.ts';
 import { termsOf } from './search.ts';

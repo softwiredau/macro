@@ -51,7 +51,10 @@ import {
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
 import { selfContext } from './capabilities/self/context.ts';
-import { selfCapabilities } from './capabilities/self/index.ts';
+import {
+  developCharacter,
+  selfCapabilities,
+} from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
   type SkillsContext,
@@ -170,6 +173,7 @@ export const assistant = (
   const mailbox = mailboxContext(base);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
+  const self = selfContext(base);
   const skills = skillsContext(base, {
     browser: browser.decorations.browser,
     secrets: { ...base, ...secrets.decorations },
@@ -184,6 +188,22 @@ export const assistant = (
     claude,
     decide: chat.decorations.chat.decide,
     schedules: scheduled.decorations.schedules,
+    // A self skill proposes; the self area's gates decide and land.
+    develop: async (change) => {
+      const landed = await developCharacter(
+        {
+          ...base,
+          ...heartbeat.decorations,
+          schedules: scheduled.decorations.schedules,
+          chat: chat.decorations.chat,
+          ...self.decorations,
+        },
+        change
+      );
+      return landed.status === 'landed'
+        ? { kind: 'landed', sha: landed.sha }
+        : { kind: 'refused', reason: landed.reason };
+    },
   });
   const built = behavior()
     .decorate(base)
@@ -217,7 +237,7 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
-    .use(selfContext(base))
+    .use(self)
     .use(selfCapabilities)
     .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled))
