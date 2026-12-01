@@ -19,7 +19,9 @@ import {
   readFacts,
   settle,
   targetIdOf,
+  watchActivity,
 } from './page.ts';
+import type { SubmitWatch } from './submit.ts';
 
 /**
  * How the page shows a token took: it moved to another page, or the
@@ -61,6 +63,11 @@ export type SolveNeeds = {
   readonly trace: Trace;
   /** Whether the owner has taken over the screen; checked before each step that touches the page. */
   readonly ownerDriving: () => Promise<boolean>;
+  /**
+   * Starts watching the solved tab for the page's own submit, in the
+   * background, under the span `parent` (`submit.ts`). Returns at once.
+   */
+  readonly watchSubmit: (watch: SubmitWatch, parent?: string) => void;
 };
 
 type Found = {
@@ -106,6 +113,9 @@ const contextDestroyed = (error: unknown): boolean =>
   error instanceof Error &&
   /context was destroyed|navigat/i.test(error.message);
 
+/** What applying a token came to, and when it went in (unless it never got that far). */
+type Applied = { readonly outcome: Outcome; readonly injectedAt?: number };
+
 /**
  * Puts the token in, waits for the page, and says what it saw. "Navigated"
  * is a change of origin or path from right before the token went in, so a
@@ -117,16 +127,20 @@ const apply = async (
   token: string,
   ownerDriving: () => Promise<boolean>,
   span: TraceSpan
-): Promise<Outcome> => {
+): Promise<Applied> => {
   const before = page.url();
-  if (solvePageUrl(before) !== found.pageUrl) return { outcome: 'pageChanged' };
+  if (solvePageUrl(before) !== found.pageUrl)
+    return { outcome: { outcome: 'pageChanged' } };
   // The page may have swapped its widget while the harness solved: the token is for the old one.
   if (!sameChallenge(detect(await readFacts(page)), found))
-    return { outcome: 'pageChanged' };
+    return { outcome: { outcome: 'pageChanged' } };
   // Checked again on the tab itself: the owner may have taken over while we attached.
-  if (await ownerDriving()) return { outcome: 'ownerDriving' };
+  if (await ownerDriving()) return { outcome: { outcome: 'ownerDriving' } };
   const moved = () => solvePageUrl(page.url()) !== found.pageUrl;
 
+  // Watched from before the token goes in: the callback may start a request at once.
+  const activity = watchActivity(page);
+  const injectedAt = Date.now();
   let injected: Awaited<ReturnType<typeof injectToken>> | undefined;
   try {
     injected = await injectToken(page, {
@@ -135,6 +149,7 @@ const apply = async (
       ...(found.callback === undefined ? {} : { callback: found.callback }),
     });
   } catch (error) {
+    activity.stop();
     if (!contextDestroyed(error)) throw error;
   }
   if (found.challenge.kind !== 'turnstile')
@@ -147,8 +162,20 @@ const apply = async (
     span.set('captcha.callbacks_found', injected.callbacksFound);
     span.set('captcha.execute_answered', injected.executeAnswered);
   }
-  await settle(page, before);
+  // A page whose callback ran has reacted, or started to, by now: looked at
+  // soon unless still busy. Without one, it may yet react through its own
+  // listeners, so it gets the whole wait.
+  try {
+    await settle(
+      page,
+      before,
+      injected?.callback === 'ran' ? activity : undefined
+    );
+  } finally {
+    activity.stop();
+  }
 
+  const applied = (outcome: Outcome): Applied => ({ outcome, injectedAt });
   let after: Detection;
   try {
     after = detect(await readFacts(page));
@@ -158,9 +185,9 @@ const apply = async (
     after = detect(await readFacts(page));
   }
   if (moved() && after.kind === 'none')
-    return { outcome: 'solved', evidence: 'navigated' };
+    return applied({ outcome: 'solved', evidence: 'navigated' });
   if (after.kind === 'none')
-    return { outcome: 'solved', evidence: 'challengeGone' };
+    return applied({ outcome: 'solved', evidence: 'challengeGone' });
   if (
     !moved() &&
     sameChallenge(after, found) &&
@@ -169,9 +196,14 @@ const apply = async (
       injected.executeAnswered ||
       injected.callback === 'ran')
   )
-    return { outcome: 'injected' };
-  return { outcome: 'stillChallenged' };
+    return applied({ outcome: 'injected' });
+  return applied({ outcome: 'stillChallenged' });
 };
+
+/** A solve the page took without leaving: the agent submits it next, and that answer is worth seeing. */
+const staysOnPage = (outcome: Outcome): boolean =>
+  outcome.outcome === 'injected' ||
+  (outcome.outcome === 'solved' && outcome.evidence === 'challengeGone');
 
 /**
  * The whole solve. The tab is let go while the harness solves (up to two
@@ -221,13 +253,30 @@ export const solveOnPage = (
       span.set('captcha.outcome', 'ownerDriving');
       return { outcome: 'ownerDriving' };
     }
-    const outcome =
-      (await needs.trace('captcha.apply', (applying) =>
-        needs.withTarget(found.targetId, (page) =>
-          apply(page, found, solved.token, needs.ownerDriving, applying)
-        )
-      )) ?? ({ outcome: 'pageChanged' } as const);
+    const applied = await needs.trace('captcha.apply', (applying) =>
+      needs.withTarget(found.targetId, (page) =>
+        apply(page, found, solved.token, needs.ownerDriving, applying)
+      )
+    );
+    const outcome = applied?.outcome ?? ({ outcome: 'pageChanged' } as const);
     span.set('captcha.outcome', outcome.outcome);
+    if (applied?.injectedAt !== undefined && staysOnPage(outcome)) {
+      try {
+        needs.watchSubmit(
+          {
+            targetId: found.targetId,
+            runId,
+            solveId,
+            injectedAt: applied.injectedAt,
+          },
+          span.traceparent()
+        );
+        span.set('captcha.submit_watch', 'started');
+      } catch {
+        // The watch is only for the record: it never fails the solve.
+        span.set('captcha.submit_watch', 'failed');
+      }
+    }
     if (outcome.outcome === 'solved')
       span.set('captcha.evidence', outcome.evidence);
     return outcome;

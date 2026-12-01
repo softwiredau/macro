@@ -17,6 +17,7 @@ import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
 import { solveCaptcha } from '../index.ts';
 import { type Page, withCurrentPage } from '../page.ts';
+import type { SubmitWatch } from '../submit.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
 const available = Bun.which('chromium') !== null;
@@ -139,6 +140,7 @@ const solveOn = async ({
     now: () => Date.now(),
   });
   const spans: Record<string, Record<string, string | number | boolean>> = {};
+  const watched: SubmitWatch[] = [];
   const trace: Trace = (name, run) => {
     const attributes: Record<string, string | number | boolean> = {};
     spans[name] = attributes;
@@ -152,11 +154,18 @@ const solveOn = async ({
   const answer = await solveCaptcha(
     {
       captcha: {
-        config: { harnessIdFile: join(directory, 'harness-id'), deadlineMs },
+        config: {
+          harnessIdFile: join(directory, 'harness-id'),
+          deadlineMs,
+          submitWatchMs: 1_000,
+        },
         browserEndpoint: browser,
         withPage,
         driving,
         fetch: (request) => fetch(request),
+        watchSubmit: (watch) => {
+          watched.push(watch);
+        },
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>
@@ -173,7 +182,7 @@ const solveOn = async ({
     },
     { reason: 'signing in to the shop' }
   );
-  return { answer, advisory, driving, posted, spans };
+  return { answer, advisory, driving, posted, spans, watched };
 };
 
 test.skipIf(!available)(
@@ -181,8 +190,17 @@ test.skipIf(!available)(
   async () => {
     await open(fixture, '/turnstile');
     const before = fixture.seen.length;
-    const { answer, driving, posted, spans } = await solveOn();
+    const { answer, driving, posted, spans, watched } = await solveOn();
     expect(await driving.driver()).toEqual({ kind: 'agent' });
+    // The page took it in place: its own submit is watched for, in the run.
+    expect(watched).toEqual([
+      {
+        targetId: expect.any(String),
+        runId: standInRunId,
+        solveId: expect.any(String),
+        injectedAt: expect.any(Number),
+      },
+    ]);
     expect(answer).toEqual({
       outcome: 'solved',
       evidence: 'challengeGone',

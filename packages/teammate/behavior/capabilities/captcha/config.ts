@@ -1,6 +1,7 @@
 /**
  * The solver's settings: where the harness says which computer this is (for
- * the owner's screen link), and how long a solve may take. Nothing else in
+ * the owner's screen link), how long a solve may take, and how long the
+ * page's own submit is watched for after it. Nothing else in
  * the area names a path.
  */
 import type { Config } from '../../context/config.ts';
@@ -15,6 +16,11 @@ export type CaptchaConfig = {
    * `timeout`: under the driver lease's staleness (`browser/driver.ts`).
    */
   readonly deadlineMs: number;
+  /**
+   * How long the solved tab is watched, after a solve that didn't navigate,
+   * for the page's own submit (`submit.ts`).
+   */
+  readonly submitWatchMs: number;
 };
 
 export const captchaConfig = ({
@@ -26,4 +32,5 @@ export const captchaConfig = ({
 }): CaptchaConfig => ({
   harnessIdFile: join(config.home, ...harnessIdPath),
   deadlineMs: 300_000,
+  submitWatchMs: 120_000,
 });
