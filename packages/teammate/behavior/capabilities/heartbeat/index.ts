@@ -7,15 +7,9 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Schedule } from '@macro-inc/muppet/utilities/schedules/schedule';
 import type { Changed } from '@macro-inc/muppet/utilities/schedules/schedules';
-import { z } from 'zod';
 import { lastLines, readJson } from '../../context/disk.ts';
 import { buckets } from '../../context/state.ts';
-import {
-  type CommitResult,
-  commit as commitChanges,
-  concerns,
-  selfEditMessage,
-} from './commit.ts';
+import { type CommitResult, commit as commitChanges } from './commit.ts';
 import { limits, type logs } from './config.ts';
 import { land as landBranch, mergeRow } from './land.ts';
 import {
@@ -112,47 +106,6 @@ export const commit = async (
     result: await commitChanges(
       repositoryOf(context),
       message,
-      limits.commitLockWait
-    ),
-  };
-};
-
-const Hook = z.object({
-  hook_event_name: z.string().optional(),
-  cwd: z.string().optional(),
-  tool_input: z
-    .object({
-      file_path: z.string().optional(),
-      notebook_path: z.string().optional(),
-    })
-    .optional(),
-});
-
-/**
- * A Claude Code hook: commit your repository when a session outside your runs
- * changed it.
- *
- * Its input is the hook's own JSON, so the hook command is `bin/agent
- * commitSelfEdit -` (PostToolUse on Write|Edit|NotebookEdit, and Stop for
- * edits made through Bash). A PostToolUse for a file outside this repository
- * is skipped, and so is a tree with nothing to commit or push. The message
- * names the files and the session's folder.
- */
-export const commitSelfEdit = async (
-  context: Needs,
-  // Claude Code sends far more than is read here, and adds to it: a closed
-  // type would refuse the hook's own JSON. What is read is parsed out.
-  hook: Readonly<Record<string, unknown>>
-): Promise<{ readonly result: CommitResult | 'skipped' }> => {
-  const input = Hook.parse(hook);
-  if (!concerns(input, context.config.root)) return { result: 'skipped' };
-  const repository = repositoryOf(context);
-  const status = await repository.git(['status', '--porcelain']);
-  if (status.code !== 0) return { result: 'skipped' };
-  return {
-    result: await commitChanges(
-      repository,
-      selfEditMessage(status.stdout, input.cwd),
       limits.commitLockWait
     ),
   };
@@ -396,7 +349,6 @@ export const heartbeatModule = module({
     heartbeatCheck,
     prune,
     commit,
-    commitSelfEdit,
     land,
     logMerge,
     stateWhere,

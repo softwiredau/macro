@@ -144,44 +144,6 @@ export const commit = async (
   }
 };
 
-const quoted = /^"|"$/g;
-const renamed = /^.* -> /;
-const shown = 5;
-const baseName = (path: string): string =>
-  path.replace(/\/+$/, '').split('/').at(-1) ?? path;
-
-/** "self-edit: a.md,b.ts (session in <folder>)" from `git status --porcelain`. */
-export const selfEditMessage = (porcelain: string, cwd = '?'): string => {
-  const names = porcelain
-    .split('\n')
-    .filter((line) => line !== '')
-    .map((line) =>
-      baseName(line.slice(3).replace(renamed, '').replace(quoted, ''))
-    );
-  const files = [...new Set(names)].sort().slice(0, shown).join(',');
-  return `self-edit: ${files || 'push'} (session in ${baseName(cwd)})`;
-};
-
-/** A Claude Code hook's input, as far as the self-commit hook reads it. */
-export type HookInput = {
-  readonly hook_event_name?: string | undefined;
-  readonly cwd?: string | undefined;
-  readonly tool_input?:
-    | {
-        readonly file_path?: string | undefined;
-        readonly notebook_path?: string | undefined;
-      }
-    | undefined;
-};
-
-/** A PostToolUse for a file outside the repository is none of our business. Anything else (a Stop) is. */
-export const concerns = (input: HookInput, root: string): boolean => {
-  if (input.hook_event_name !== 'PostToolUse') return true;
-  const file =
-    input.tool_input?.file_path ?? input.tool_input?.notebook_path ?? '';
-  return file.startsWith(`${root}/`);
-};
-
 /** The commit message after a wake, from the event that led to it. */
 export const wakeMessage = ({
   source,

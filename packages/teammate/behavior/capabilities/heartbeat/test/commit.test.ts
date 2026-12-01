@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
-import { commit, concerns, selfEditMessage, wakeMessage } from '../commit.ts';
+import { commit, wakeMessage } from '../commit.ts';
 import { conflictLine } from '../guard.ts';
 import { githubRepo } from '../repository.ts';
 import { type Sandbox, sandbox } from './sandbox.ts';
@@ -195,27 +195,6 @@ test('no identity: nothing is committed or pushed, and the work stays staged', a
   expect(await box.git(box.live, 'rev-parse', 'HEAD')).toBe(before);
   expect(await box.git(box.live, 'status', '--porcelain')).toContain('A  x');
   expect(box.logged[0]).toContain('not committed');
-});
-
-test("self-edit message: the files changed and the session's folder", () => {
-  expect(
-    selfEditMessage(
-      ' M notes.md\n?? src/b.ts\nR  old.md -> docs/new.md\n M "a b.md"\n',
-      '/home/owner/Code/macro'
-    )
-  ).toBe('self-edit: a b.md,b.ts,new.md,notes.md (session in macro)');
-  expect(selfEditMessage('')).toBe('self-edit: push (session in ?)');
-});
-
-test('the self-commit hook only concerns edits inside the repository, and every Stop', () => {
-  const edit = (file: string) => ({
-    hook_event_name: 'PostToolUse',
-    tool_input: { file_path: file },
-  });
-  expect(concerns(edit('/r/agent/notes.md'), '/r/agent')).toBe(true);
-  expect(concerns(edit('/r/other/notes.md'), '/r/agent')).toBe(false);
-  expect(concerns({ hook_event_name: 'PostToolUse' }, '/r/agent')).toBe(false);
-  expect(concerns({ hook_event_name: 'Stop' }, '/r/agent')).toBe(true);
 });
 
 test('the commit after a wake is named for what woke the agent', () => {
