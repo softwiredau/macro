@@ -9,6 +9,7 @@ import type { hydrateCallEvent } from './hydrate/call';
 import type { hydrateChannelEvent } from './hydrate/channel';
 import type { hydrateDocumentEvent } from './hydrate/document';
 import type { hydrateMessageEvent } from './hydrate/message';
+import type { hydratePasswordEvent } from './hydrate/passwords';
 import type { hydrateUserEvent } from './hydrate/user';
 
 /** A webhook delivery body, exactly as Macro serializes it. */
@@ -36,6 +37,7 @@ type HydratedEvent =
   | ReturnType<typeof hydrateCallEvent>
   | ReturnType<typeof hydrateDocumentEvent>
   | ReturnType<typeof hydrateMessageEvent>
+  | ReturnType<typeof hydratePasswordEvent>
   | ReturnType<typeof hydrateUserEvent>;
 
 /**

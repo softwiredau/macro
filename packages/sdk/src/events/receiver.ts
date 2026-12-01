@@ -10,6 +10,7 @@ import { hydrateCallEvent } from './hydrate/call';
 import { hydrateChannelEvent } from './hydrate/channel';
 import { hydrateDocumentEvent } from './hydrate/document';
 import { hydrateMessageEvent } from './hydrate/message';
+import { hydratePasswordEvent } from './hydrate/passwords';
 import { hydrateUserEvent } from './hydrate/user';
 import type {
   DeliveryHeaders,
@@ -105,6 +106,9 @@ function hydrate(
     )
     .with({ event_type: P.string.startsWith('user.') }, (userEvent) =>
       hydrateUserEvent(client, userEvent),
+    )
+    .with({ event_type: P.string.startsWith('passwords.') }, (passwordEvent) =>
+      hydratePasswordEvent(client, passwordEvent),
     )
     .with(
       { event_type: P.string.startsWith('agent_session.') },
