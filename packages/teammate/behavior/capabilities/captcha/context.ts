@@ -6,6 +6,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Base } from '../../context/index.ts';
 import type { BrowserPorts } from '../browser/context.ts';
+import { type WorkLogPorts, workLogPorts } from '../work-log/context.ts';
 import { captchaConfig } from './config.ts';
 import { type Page, withCurrentPage } from './page.ts';
 
@@ -20,6 +21,8 @@ export type CaptchaPorts = {
   ) => Promise<Value>;
   readonly driving: BrowserPorts['driving'];
   readonly fetch: (request: Request) => Promise<Response>;
+  /** Where the checks it meets are logged for people. */
+  readonly workLog: WorkLogPorts;
 };
 
 const captchaPorts = (base: Base, browser: BrowserPorts): CaptchaPorts => ({
@@ -29,6 +32,7 @@ const captchaPorts = (base: Base, browser: BrowserPorts): CaptchaPorts => ({
   withPage: (use) => withCurrentPage(browser.config.endpoint, use),
   driving: browser.driving,
   fetch: (request) => fetch(request),
+  workLog: workLogPorts(base),
 });
 
 export const captchaContext = (base: Base, browser: BrowserPorts) =>

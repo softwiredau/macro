@@ -36,6 +36,10 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
 - **Bounded.** One OpenCode run per call, at most 8 model steps and 2 solves, and 5 minutes,
   enforced by `timeout` inside the sandbox so OpenCode and its MCP server stop too. No
   subagents, shell, files or web. The harness enforces each agent's solve budgets.
+- **On the work log.** Each check the agent meets is a `captcha` row on its work log
+  (`logSeen` in `../work-log`, the challenge's kind and the outcome, nothing of the page),
+  written by `index.ts`, never the model. A failed write is logged in the `work-log` stream
+  and never changes the answer.
 - **One driver.** The solver holds the browser lease for the run, so the agent's own browser steps
   refuse while it does. The owner's take-over (`$HOME/state/screen-driver`, written by the harness)
   beats both, and the MCP server checks it again before it touches the page.

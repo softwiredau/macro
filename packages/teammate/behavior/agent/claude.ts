@@ -15,6 +15,7 @@ import type {
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
 import { maskedJson, maskSecretsIn } from '../redaction/index.ts';
+import { wakeHeaders } from './billing.ts';
 import {
   desktopActions,
   desktopStatus,
@@ -130,6 +131,7 @@ export const agentClaude = ({
   record,
   sandbox,
   wakeId,
+  billing,
   trace = passthrough,
   screenDriver,
   processStopped = () => 0,
@@ -164,6 +166,14 @@ export const agentClaude = ({
   };
   /** A fresh UUIDv7 for each wake: its scripts' calls carry it, and its span records it. */
   readonly wakeId: () => string;
+  /**
+   * How the harness knows the wake (`billing.ts`): its model calls name the
+   * wake, and it says when it finished.
+   */
+  readonly billing: {
+    /** Tell the harness the wake is done; never throws. */
+    readonly finish: (wakeId: string) => Promise<void>;
+  };
   /** Runs `run` inside a span named `name`; spans record ids, counts and outcomes, never content. */
   readonly trace?: Trace;
   /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. Required: without it nothing would hold a desktop call. */
@@ -217,7 +227,7 @@ export const agentClaude = ({
     });
 
     const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
-    const env = mainLoop(
+    const loop = mainLoop(
       Object.fromEntries(
         Object.entries(await environment()).flatMap(([name, value]) =>
           value === undefined ? [] : [[name, value]]
@@ -225,6 +235,7 @@ export const agentClaude = ({
       ),
       span.traceparent()
     );
+    const env = wakeHeaders(loop, id);
     const desktop = desktopActions({
       trace,
       driver: screenDriver,
@@ -398,9 +409,13 @@ export const agentClaude = ({
         started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
-        const woke = await wakeOnce(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
+        try {
+          const woke = await wakeOnce(wake, id, span);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          await billing.finish(id);
+        }
       }),
   };
 };

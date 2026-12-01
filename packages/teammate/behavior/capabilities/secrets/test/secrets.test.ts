@@ -66,7 +66,7 @@ test('search finds what the team could share, with whether it is usable, and nev
 });
 
 test('what the agent creates it can copy at once, with no request', async () => {
-  const { context, clipboard, stub } = rig();
+  const { context, clipboard, stub, logged } = rig();
   const created = await createSecret(context, {
     name: 'New service',
     kind: 'login',
@@ -87,6 +87,14 @@ test('what the agent creates it can copy at once, with no request', async () => 
     await copySecret(context, { item: created.item, field: 'username' })
   ).toBe('Copied New service username');
   expect(clipboard.text).toBe('agent');
+  // The password copied is a sign-in, on the work log; the username isn't.
+  expect(logged).toEqual([
+    expect.objectContaining({
+      kind: 'signIn',
+      summary: 'Signed in with New service',
+      entities: [],
+    }),
+  ]);
   // Nothing was asked for: no request ever went to the vault.
   expect(
     stub.calls.filter(({ path }) => path.includes('access-requests'))

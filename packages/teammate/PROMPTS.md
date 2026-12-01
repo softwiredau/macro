@@ -41,6 +41,13 @@ Every non-call wake is one Claude Agent SDK `query`
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
 | 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
 
+The composed charter (`behavior/prompt/charter.ts`) puts each area's
+`guidance.md` after its own sections (intro to `macro.md`) and before
+`self.md`, in this
+order: calls, browser, captcha, secrets, mailbox, work log
+(`capabilities/work-log/guidance.md`: log what you did once per finished
+piece of work, for the Activity tab of your DM).
+
 6–9 are `preWake` hook additions, appended in handler registration order
 (`behavior/index.ts:96–118`); they are recomputed every wake, so they also
 break the prompt cache after the charter.
@@ -228,7 +235,7 @@ packages/starter-agent/
     wakes/                  the request, one per wake kind
       chat.md, rescue.md, heartbeat.md, task.md, introduce.md, access-decided.md, call.md
     capabilities/           guidance on when and how to use an area, beside the catalog
-      calls.md, browser.md, captcha.md, secrets.md, mail.md, ...
+      calls.md, browser.md, captcha.md, secrets.md, mail.md, work-log.md, ...
     side/                   one-shot decisions by other models, never the teammate's voice
       screen.md, appraise.md, reflect.md, join-call.md, switch-call.md, captcha-solver.md
   behavior/prompt/
@@ -392,6 +399,7 @@ live changes.
   capabilities/chat/        index.ts, reply.md (wake request), guidance.md, ...
   capabilities/calls/       index.ts, call.md (call rules), guidance.md, join.md, switch.md
   capabilities/captcha/     index.ts, guidance.md, solver.md
+  capabilities/work-log/    index.ts, guidance.md (what you did, for the Activity tab)
   ...
   prompts/base/             runtime.md, trust.md, macro.md, memory.md, self.md, owner.md
   prompts/wakes/            heartbeat.md, task.md, introduce.md, ...

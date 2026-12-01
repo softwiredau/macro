@@ -172,6 +172,7 @@ const agent = ({
       directories: [],
     }),
     environment: async () => ({}),
+    billing: { finish: async () => undefined },
     after: () => () => undefined,
     record: async () => undefined,
     wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',

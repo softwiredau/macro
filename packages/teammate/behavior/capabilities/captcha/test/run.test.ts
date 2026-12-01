@@ -7,7 +7,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Trace } from '../../../agent/claude.ts';
+import { passthrough, type Trace } from '../../../agent/claude.ts';
 import type { Shell } from '../../../context/shell.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
@@ -147,6 +147,15 @@ const solveWith = async (
           ),
         driving,
         fetch: (request) => fetch(request),
+        workLog: {
+          relay: () =>
+            Promise.resolve({ url: 'http://127.0.0.1:1', token: 't' }),
+          fetch: () => Promise.resolve(new Response('{}', { status: 404 })),
+          trace: passthrough,
+          log: { event: async () => undefined },
+          wakeId: () => undefined,
+          id: () => crypto.randomUUID(),
+        },
       },
       config: { me: 'agent-1@example.invalid' },
       shell,

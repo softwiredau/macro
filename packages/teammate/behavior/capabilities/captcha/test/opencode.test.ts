@@ -88,6 +88,15 @@ test.skipIf(!available)(
           withPage: (use) => withCurrentPage(endpoint, use),
           driving,
           fetch: (request) => fetch(request),
+          workLog: {
+            relay: () =>
+              Promise.resolve({ url: 'http://127.0.0.1:1', token: 't' }),
+            fetch: () => Promise.resolve(new Response('{}', { status: 404 })),
+            trace: passthrough,
+            log: { event: async () => undefined },
+            wakeId: () => undefined,
+            id: () => crypto.randomUUID(),
+          },
         },
         config: { me: 'agent-1@example.invalid' },
         shell,

@@ -50,5 +50,14 @@ in `packages/sdk`:
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
+- The harness knows each wake, never from the model: every wake's model
+  calls carry its wake id (`behavior/agent/billing.ts`) and the wake
+  finishes through `/brain/teammate/*` on the relay
+  (`behavior/context/harness.ts`: one POST, answers read against the Rust
+  route's type, every failure a value). What the agent costs is its model
+  calls at API prices plus its computer, metered by the harness. The work
+  log (`capabilities/work-log`) is for people; a failed write is logged in
+  the `work-log` stream, a failed finish in `wakes`. The local budget
+  ledger (`budget.ts`) stays a safety cap on model spend.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

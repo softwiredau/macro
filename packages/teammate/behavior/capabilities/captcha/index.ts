@@ -11,6 +11,7 @@ import {
   telemetryEnvironment,
 } from '../../context/telemetry.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
+import { logSeen } from '../work-log/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import type { Recorded } from './mcp.ts';
@@ -265,10 +266,23 @@ export const solveCaptcha = (
     }
     if (!('challenge' in found)) return answer(found);
     span.set('captcha.kind', found.challenge.kind);
+    const kind = found.challenge.kind;
+    // The work log shows each check met and how it came out; written by this
+    // code, never the model. A failed write is logged by the work log and
+    // never changes the answer.
+    const answered = async (result: SolveCaptchaResult): Promise<Answer> => {
+      const given = await answer(result);
+      await logSeen(needs.captcha.workLog, {
+        kind: 'captcha',
+        summary: `Met a human check (${kind}): ${result.outcome}`,
+        detail: { challenge: kind, outcome: result.outcome },
+      });
+      return given;
+    };
 
     const leaseId = crypto.randomUUID();
     if (!(await needs.captcha.driving.acquire(leaseId)))
-      return answer({ outcome: 'busy' });
+      return answered({ outcome: 'busy' });
     try {
       const place = placeOf(found.url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
@@ -276,7 +290,7 @@ export const solveCaptcha = (
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
       );
       // A refused start answers at once: nobody waited, so nothing is said.
-      if (run.outcome !== 'started') return await answer(run);
+      if (run.outcome !== 'started') return await answered(run);
 
       // The run blocks for minutes: whoever waits on the task hears so first,
       // and how it went after, from here rather than the agent, whose own
@@ -299,7 +313,7 @@ export const solveCaptcha = (
           'captcha.outcome_line',
           outcomeLine(result, place)
         );
-        return await answer(result);
+        return await answered(result);
       } finally {
         // A failure to end it only delays the next run until the run expires.
         await needs.trace('captcha.end_run', async () =>

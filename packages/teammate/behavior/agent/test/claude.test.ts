@@ -63,6 +63,7 @@ const agentOptions: Omit<Parameters<typeof agentClaude>[0], 'query'> = {
   screenDriver: async () => 'agent',
   record: async () => undefined,
   wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
+  billing: { finish: async () => undefined },
 };
 
 const agentWith = (query: ReturnType<typeof recording>['query']) =>
@@ -97,7 +98,8 @@ test('every wake has its capability tools beside the MCP servers it was given, a
   expect(options?.env).toEqual({
     PATH: '/bin',
     ANTHROPIC_BASE_URL: 'https://egress/brain/anthropic',
-    ANTHROPIC_CUSTOM_HEADERS: 'x-macro-agent-loop: main',
+    ANTHROPIC_CUSTOM_HEADERS:
+      'x-macro-agent-loop: main\nx-macro-agent-session-id: 0190e3b0-0000-7000-8000-00000000000f',
   });
   expect(options?.env?.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
 });
@@ -346,4 +348,47 @@ test("secrets are masked out of a script's result and other tools' output before
     'agent.script_secrets_masked': 2,
     'agent.tool_output_secrets_masked': 1,
   });
+});
+
+test('a wake names itself on every model call, and finishes once', async () => {
+  const fake = recording();
+  const finished: string[] = [];
+  const agent = agentClaude({
+    ...agentOptions,
+    query: fake.query,
+    billing: {
+      finish: async (wakeId) => {
+        finished.push(wakeId);
+      },
+    },
+  });
+  await agent.wake({ ...wake, event: { name: 'later', payload: {} } });
+  await agent.wake(wake);
+  expect(
+    fake.calls.map((options) => options.env?.ANTHROPIC_CUSTOM_HEADERS)
+  ).toEqual([
+    'x-macro-agent-loop: main\nx-macro-agent-session-id: 0190e3b0-0000-7000-8000-00000000000f',
+    'x-macro-agent-loop: main\nx-macro-agent-session-id: 0190e3b0-0000-7000-8000-00000000000f',
+  ]);
+  expect(finished).toEqual([
+    '0190e3b0-0000-7000-8000-00000000000f',
+    '0190e3b0-0000-7000-8000-00000000000f',
+  ]);
+});
+
+test('a wake that throws still finishes', async () => {
+  const finished: string[] = [];
+  const agent = agentClaude({
+    ...agentOptions,
+    query: () => {
+      throw new Error('the SDK broke');
+    },
+    billing: {
+      finish: async (wakeId) => {
+        finished.push(wakeId);
+      },
+    },
+  });
+  await expect(agent.wake(wake)).rejects.toThrow('the SDK broke');
+  expect(finished).toHaveLength(1);
 });

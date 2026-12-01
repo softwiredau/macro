@@ -8,6 +8,7 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Base } from '../../context/index.ts';
+import { logSeen } from '../work-log/index.ts';
 import { addPending } from './access.ts';
 import {
   clipboard as clipboardLimits,
@@ -261,6 +262,14 @@ export const copySecret = async (
   }
   await clipboard.put(answer.value.value);
   await record(context, { ...entry, wake: answer.wake, outcome: 'copied' });
+  // A login's password copied is a sign-in: the work log shows it, written
+  // by this code, never the model. A failed write is logged by the work log.
+  if (kind === 'login' && field === 'password')
+    await logSeen(context.secrets.workLog, {
+      kind: 'signIn',
+      summary: `Signed in with ${item.name}`,
+      detail: { item: item.itemId },
+    });
   return `Copied ${item.name} ${field}`;
 };
 

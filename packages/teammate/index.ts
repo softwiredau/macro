@@ -17,6 +17,7 @@ import {
   loader,
 } from '@macro-inc/muppet/utilities/scripts';
 import { authorized } from './behavior/agent/authority.ts';
+import { finishWake } from './behavior/agent/billing.ts';
 import {
   budgeted,
   capped,
@@ -32,6 +33,7 @@ import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
+import { failure } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
 import { timedOut } from './behavior/context/shell.ts';
@@ -254,6 +256,13 @@ setInterval(stops.tick, 1_000).unref();
 /** Which wake ran for which event, so a handler can read back its own wake's receipts. */
 const wakeIds = wakes();
 
+/** The harness's teammate routes, through the agent's own relay. */
+const harness = {
+  relay: base.relay,
+  fetch: (request: Request) => fetch(request),
+  trace,
+};
+
 const claudeAgent = agentClaude({
   query,
   claude,
@@ -268,6 +277,17 @@ const claudeAgent = agentClaude({
   guards,
   wakeId: () => Bun.randomUUIDv7(),
   started: wakeIds.started,
+  billing: {
+    finish: async (wakeId) => {
+      const finished = await finishWake(harness, wakeId);
+      // A wake the harness never heard finish still ends when it goes idle.
+      if (finished.outcome !== 'finished' && finished.outcome !== 'unknown')
+        await base.log.event(wakesLog, {
+          wake_finish: wakeId,
+          ...failure(finished),
+        });
+    },
+  },
   trace,
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already.
