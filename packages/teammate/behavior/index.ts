@@ -47,6 +47,11 @@ import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
+import { steerContext, steerPorts } from './capabilities/steer/context.ts';
+import {
+  type SteerNeeds,
+  steerCapabilities,
+} from './capabilities/steer/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -62,6 +67,7 @@ import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { showJobs } from './events/handlers/steer.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 import { screenSources } from './events/sources/screen.ts';
@@ -89,6 +95,8 @@ export const assistant = (
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
   let functionNames: readonly string[] = [];
+  // Notes for running wakes, and which wakes run, on the agent's disk.
+  const steer = steerContext(steerPorts(base));
   const chat = chatContext(base, () => functionNames);
   const chatEvents = chatSources(chat.decorations);
   const scheduled = scheduling({
@@ -179,6 +187,7 @@ export const assistant = (
         commits,
       }),
     })
+    .use(steer)
     .use(scheduled)
     .use(chat)
     .use(chatEvents)
@@ -212,11 +221,17 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(steerCapabilities)
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
-        Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
-      >([showIdentity, showTasks, showPeople, noteAccess])
+        Base &
+          LaterContext &
+          PeopleContext &
+          ChatContext &
+          SecretsNeeds &
+          SteerNeeds
+      >([showIdentity, showTasks, showJobs, showPeople, noteAccess])
     );
   // The agent's own capabilities join the catalog beside the package's.
   const withOwn = unclaimed(built.capabilities, own).reduce(
