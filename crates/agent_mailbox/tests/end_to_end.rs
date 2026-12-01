@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use agent_mailbox::domain::models::VendorMode;
+use agent_mailbox::domain::models::{MailCall, VendorMode};
+use agent_mailbox::domain::ports::MailUsage;
 use agent_mailbox::domain::service::AgentMailboxService;
 use agent_mailbox::inbound::axum_router::{
     AgentMailboxRouterState, agent_mailbox_router, internal_agent_mailbox_router,
@@ -20,6 +21,7 @@ use macro_authorization::{
     MacroAuthorizationState,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
 use serde_json::{Value, json};
@@ -112,6 +114,21 @@ async fn insert_agent(pool: &PgPool, id: &str, name: &str) {
     .unwrap();
 }
 
+/// Bills nothing it checks: the service's billing is tested in its unit
+/// tests and the ledger's in `usage_ledger`.
+struct Billed;
+
+impl MailUsage for Billed {
+    fn record<'a>(
+        &'a self,
+        _agent: &'a MacroUserIdStr<'_>,
+        _call: MailCall,
+        _key: String,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Report>> + Send + 'a>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
 struct Stack {
     agent_routes: Router,
     internal_routes: Router,
@@ -128,6 +145,7 @@ async fn stack(pool: PgPool) -> Stack {
         DeadSimple::new(&vendor, ApiKey::new(VENDOR_KEY.to_owned())).unwrap(),
         PgAgentDirectory::new(pool),
         VendorMode::Fake,
+        Arc::new(Billed),
     );
     let state = AgentMailboxRouterState {
         service: Arc::new(service),

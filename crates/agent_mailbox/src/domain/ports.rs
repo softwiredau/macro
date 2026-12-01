@@ -157,3 +157,19 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<SendReservation, Self::Err>> + Send;
 }
+
+/// Where the agent's provider calls are recorded as its usage. Awaited: a
+/// call whose record fails answers `Unavailable`.
+///
+/// Boxed rather than native async: the service holds it as
+/// `Arc<dyn MailUsage>`, which needs an object-safe trait (CS-60).
+pub trait MailUsage: Send + Sync + 'static {
+    /// Record one billed call of the agent's under `key` (the same key is the
+    /// same call).
+    fn record<'a>(
+        &'a self,
+        agent: &'a MacroUserIdStr<'_>,
+        call: crate::domain::models::MailCall,
+        key: String,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>>;
+}
