@@ -176,12 +176,12 @@ async fn usage(
             return error(StatusCode::PAYLOAD_TOO_LARGE, "the request is too large");
         }
         let Ok(report) = serde_json::from_slice::<UsageReport>(&body) else {
-            return error(
-                StatusCode::BAD_REQUEST,
-                "send {sessionId, totalBytes}",
-            );
+            return error(StatusCode::BAD_REQUEST, "send {sessionId, totalBytes}");
         };
-        span.record("proxy.session_id", tracing::field::display(report.session_id));
+        span.record(
+            "proxy.session_id",
+            tracing::field::display(report.session_id),
+        );
 
         let advanced = match gateway
             .ledger
