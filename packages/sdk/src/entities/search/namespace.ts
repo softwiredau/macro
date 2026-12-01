@@ -16,10 +16,12 @@ import { Company } from '../crm/company';
 import { Document } from '../documents/document';
 import { EmailThread } from '../email/thread';
 import { Project } from '../projects/project';
+import { User } from '../users/user';
 import { visibleTags } from '../workspace/items';
 import { WorkspaceQuery } from '../workspace/query';
 import type { WorkspaceTag } from '../workspace/types';
 import { exclusions } from './exclusions';
+import { validateKindFilters, withKindFilters } from './filters';
 import { searchTimeZone } from './options';
 import type {
   SearchOptions,
@@ -31,6 +33,9 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 50;
 
+/** The server's largest page. */
+const MAX_PAGE_SIZE = 100;
+
 const searchTypes: readonly SearchType[] = [
   ...(Object.keys(exclusions) as SearchType[]),
   'company',
@@ -40,9 +45,10 @@ const searchTypes: readonly SearchType[] = [
  * Search the user's Macro content across every kind of item in one call:
  * documents and tasks, email, channels and their messages, projects, call
  * transcripts, calendar events, agent session transcripts, AI chats, and CRM
- * companies when asked for. Results come most relevant first, as typed entity
- * handles, with the same filters as the per-type searches and more: exact
- * matching, tags, one inbox and agent session transcripts.
+ * companies when asked for. Results come newest first by last update, as
+ * typed entity handles, with the same filters as the per-type searches and
+ * more: exact matching, tags, one inbox, agent session transcripts, and
+ * per-kind filters such as a channel message's sender, mentions and date.
  *
  * @routing Use when finding or looking up the user's own Macro content by keyword, across types or in one; not browsing recent items (`macro.workspace`), the web, or one item already in context.
  *
@@ -52,6 +58,10 @@ const searchTypes: readonly SearchType[] = [
  * Every search reads operators in the query that choose kinds and narrow them, ANDed with its words: type:doc|task|email|channel|call|folder|agent|calendar, status:not_started|in_progress|in_review|completed|canceled for tasks or missed|attended|unattended for calls, priority:low|medium|high|urgent, assignee: and author: (who created a task) with me or an address, tag:<name>, inbox:<address>, in:#<channel>, and from:me or an address beside type:channel or type:call. OR between two of the same operator joins them (tag:a OR tag:b); repeated without it, each must hold (tag:a OR tag:b tag:c finds items tagged c and either a or b), except that two from: on calls are refused with a 400. A minus before a word or quoted phrase (-draft, -"team lunch") leaves out every result that word would match, of every kind; one inside a word (e-mail) is part of it. A query of operators or minus words alone runs only for email; any other is refused with a 400: give it a word, or list tasks by status or assignee with macro.workspace.
  *
  * Email search reads Gmail's operators in the query, ANDed with its words: subject:word or subject:"a phrase", from:, to: (To, Cc and Bcc), cc:, bcc:, in:inbox|signal|noise|archived|sent|drafts|calendar|shared|favorites, in:<tag or label> and label:<tag or label>, is:unread|read|starred|shared, has:attachment, after:2025/01/31 and before: (a day, from its midnight in timeZone), newer_than:/older_than: with 3d, 2w, 1m or 1y, and a minus before any of them to leave matching mail out (-in:inbox, -from:ana). A query with an operator returns email only. In code mode pass the user's timeZone when the query has dates.
+ *
+ * Results come newest first by last update (an edited message sorts by its edit), never by relevance; pageSize is at most 100. Each result's type is snake_case (document, email, channel, channel_message, project, call, calendar_event, agent_session, chat, company). r.hit holds the item's metadata (names, times, sender, highlights); r.entity is a handle whose fields the hit already holds read without a request, while any other read fetches the item, one request each. Filter and sort on r.hit, then read r.entity only for the few results you keep.
+ *
+ * Narrow one kind with its filter, ANDed with the words: channels {senders, mentions, threads, channels, channelTypes, since, until} for channel messages, documents {owners, projects}, calls {speakers, channels, status}, calendarEvents {attendees, organizers}. Each narrows only its own kind, so pass types too. A channel message filter needs no word: macro.search.page('', {types: ['channel'], channels: {...}}) lists the messages it admits, newest first. To find messages by sender, mention or date, search with these filters; never scan channels and read each thread.
  *
  * Use macro.search.all(query) when the request does not name one kind of item, and keep any scope the user gives (types, inbox, tags) on follow-ups and retries. Per-type searches remain for one kind: macro.documents.search returns document handles, macro.email.search email threads, macro.tasks.search tasks. SearchOpts and SearchOptions select searchOn: 'name', 'content', or 'name_content'. These iterators auto-paginate; bound the work explicitly and record when you stop before exhaustion.
  *
@@ -83,6 +93,26 @@ const searchTypes: readonly SearchType[] = [
  *
  * Skills are instructions to follow. When a request names a skill that is not attached, find it by name with macro.documents.skills({query}), which includes built-in skills, read its instructions with skill.content() before doing the task, and follow them for that request only.
  *
+ * @example Messages sent today that @-mention a teammate, newest first
+ * ```typescript
+ * export async function main({macro}: CodeContext) {
+ *   const [me, people] = await Promise.all([macro.users.me(), macro.users.search('ada@example.com')]);
+ *   const ada = people[0];
+ *   if (!ada) return {data: 'No such person in your contacts.'};
+ *   const page = await macro.search.page('', {
+ *     types: ['channel'], pageSize: 100,
+ *     channels: {senders: [me], mentions: [ada], since: '2026-01-15T05:00:00Z'},
+ *   });
+ *   const messages = [];
+ *   for (const r of page.results) {
+ *     if (r.type !== 'channel_message') continue;
+ *     messages.push({channel: r.hit.channel_name, at: r.hit.created_at,
+ *       text: r.hit.highlight.content?.[0], url: r.entity.webUrl()});
+ *   }
+ *   return {data: messages, hasMore: page.hasMore};
+ * }
+ * ```
+ *
  * @example Find a contract across email and documents, in one inbox
  * ```typescript
  * const page = await macro.search.page('"master services agreement"', {
@@ -96,8 +126,10 @@ export class SearchNamespace {
   constructor(private readonly client: MacroClient) {}
 
   /**
-   * One bounded page of matches across every kind of item, most relevant
-   * first; resume with `nextCursor` and the same options. A query with an
+   * One bounded page of matches across every kind of item, newest first by
+   * last update; resume with `nextCursor` and the same options. An empty query
+   * searches by filters alone, which runs only for channel messages narrowed by
+   * `channels` and for email narrowed by an operator or filter. A query with an
    * email operator (`subject:`, `from:`, `in:sent`, `is:unread`,
    * `after:2025/01/31`) returns email only; in code mode pass the user's
    * `timeZone` when it has dates.
@@ -118,7 +150,7 @@ export class SearchNamespace {
   }
 
   /**
-   * Every match across every kind of item, most relevant first, auto-paginated; `maxItems` caps the total.
+   * Every match across every kind of item, newest first by last update, auto-paginated; `maxItems` caps the total.
    * Break a `for await` loop to stop; no further page is fetched. A query
    * with an email operator (`subject:`, `from:`, `in:sent`, `is:unread`,
    * `after:2025/01/31`) returns email only; in code mode pass the user's
@@ -145,6 +177,10 @@ export class SearchNamespace {
         calendarScope: true,
         pageSize: true,
         timeZone: true,
+        channels: true,
+        documents: true,
+        calls: true,
+        calendarEvents: true,
       },
       () => this.allPages(query, search),
     );
@@ -172,8 +208,12 @@ export class SearchNamespace {
       scope.inbox(options.inbox),
       scope.tags(options.tags, options.tagsMatch),
     ]);
-    let filters: EntityFilters = {
-      ...(link ? { email_filters: { link_ids: [link.id] } } : {}),
+    let filters: EntityFilters = withKindFilters(
+      link ? { email_filters: { link_ids: [link.id] } } : {},
+      options,
+    );
+    filters = {
+      ...filters,
       ...(tags.length
         ? {
             tag_option_ids: tags.map((tag) => tag.id),
@@ -244,7 +284,22 @@ export class SearchNamespace {
 
 /** Fail on a JavaScript caller's typo before it silently broadens the search. */
 function validate(query: string, options: SearchOptions) {
-  if (!query.trim()) throw new Error('Search query must not be empty.');
+  if (typeof query !== 'string')
+    throw new Error(
+      'Search query must be a string; pass an empty one to search by filters alone.',
+    );
+  if (
+    options.pageSize !== undefined &&
+    !(
+      Number.isInteger(options.pageSize) &&
+      options.pageSize >= 1 &&
+      options.pageSize <= MAX_PAGE_SIZE
+    )
+  )
+    throw new Error(
+      `Invalid search pageSize: ${options.pageSize}. Use a whole number from 1 to ${MAX_PAGE_SIZE}.`,
+    );
+  validateKindFilters(options);
   if (
     options.types !== undefined &&
     (!Array.isArray(options.types) ||
@@ -272,70 +327,74 @@ function propertiesOf(hit: UnifiedSearchResponseItem) {
 
 function searchResult(
   client: MacroClient,
-  hit: UnifiedSearchResponseItem,
+  wire: UnifiedSearchResponseItem,
   tagMap: Map<string, WorkspaceTag>,
 ): SearchResult {
-  const tags = visibleTags(propertiesOf(hit), tagMap);
-  return match(hit)
+  const tags = visibleTags(propertiesOf(wire), tagMap);
+  return match(wire)
     .returnType<SearchResult>()
-    .with({ type: 'document' }, (hit) => ({
+    .with({ type: 'document' }, ({ type: _, ...hit }) => ({
       type: 'document',
-      entity: Document.byId(client, hit.document_id),
+      entity: Document.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'email' }, (hit) => ({
+    .with({ type: 'email' }, ({ type: _, ...hit }) => ({
       type: 'email',
-      entity: EmailThread.byId(client, hit.thread_id),
+      entity: EmailThread.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'channel' }, (hit) => ({
+    .with({ type: 'channel' }, ({ type: _, ...hit }) => ({
       type: 'channel',
-      entity: Channel.byId(client, hit.channel_id),
+      entity: Channel.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'channelMessage' }, (hit) => ({
+    .with({ type: 'channelMessage' }, ({ type: _, ...hit }) => ({
       type: 'channel_message',
-      entity: Message.byId(client, hit.channel_id, hit.message_id),
-      channel: Channel.byId(client, hit.channel_id),
+      entity: Message.fromSearchHit(client, hit),
+      channel: Channel.fromSearchHit(client, hit),
+      sender: User.byId(client, hit.sender_id),
+      mentions: (hit.mentioned_user_ids ?? []).map((id) =>
+        User.byId(client, id),
+      ),
       hit,
       tags,
     }))
-    .with({ type: 'project' }, (hit) => ({
+    .with({ type: 'project' }, ({ type: _, ...hit }) => ({
       type: 'project',
-      entity: Project.byId(client, hit.id),
+      entity: Project.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'call' }, (hit) => ({
+    .with({ type: 'call' }, ({ type: _, ...hit }) => ({
       type: 'call',
-      entity: CallRecord.byId(client, hit.call_id),
+      entity: CallRecord.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'calendarEvent' }, (hit) => ({
+    .with({ type: 'calendarEvent' }, ({ type: _, ...hit }) => ({
       type: 'calendar_event',
-      entity: CalendarEvent.byId(client, hit.id),
+      entity: CalendarEvent.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'agentSession' }, (hit) => ({
+    .with({ type: 'agentSession' }, ({ type: _, ...hit }) => ({
       type: 'agent_session',
-      entity: AgentSession.byId(client, hit.id),
+      entity: AgentSession.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'chat' }, (hit) => ({
+    .with({ type: 'chat' }, ({ type: _, ...hit }) => ({
       type: 'chat',
-      entity: Chat.byId(client, hit.chat_id),
+      entity: Chat.fromSearchHit(client, hit),
       hit,
       tags,
     }))
-    .with({ type: 'company' }, (hit) => ({
+    .with({ type: 'company' }, ({ type: _, ...hit }) => ({
       type: 'company',
-      entity: Company.byId(client, hit.id),
+      entity: Company.fromSearchHit(client, hit),
       hit,
       tags,
     }))

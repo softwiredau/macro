@@ -31,6 +31,10 @@ const CHANNEL_PAGE_SIZE = 100;
  * `<m-document-card>{"documentId":"{form_id}","documentName":"{question}","blockName":"form","previewData":{"poll":{"optionCount":2}}}</m-document-card>`
  *
  * That message is the poll, and the card shares it with the channel. Never add a form chip, `/respond` link, `form:` link, or a second copy.
+ *
+ * ## Finding messages
+ *
+ * Find messages by sender, mention, thread, date or words with one `macro.search.page` (types `['channel']`, the `channels` filter, an empty query when there is no word), reading each result's `r.hit`. `activeSince` and `messagesAfter` are for catching up: `messagesAfter` returns thread roots only, and reading every thread costs a request each.
  */
 export class ChannelNamespace {
   /**
@@ -112,7 +116,9 @@ export class ChannelNamespace {
    * The channels the authenticated user is a member of whose latest message
    * or reply is at or after `after`: the ones worth reading after a gap,
    * the most recently active first; `maxItems` caps how many. Pages through
-   * every channel before yielding; reads no messages.
+   * every channel before yielding; reads no messages. For catching up on
+   * activity, not for finding messages by sender, mention or word: that is
+   * `macro.search` with its `channels` filter.
    *
    * @readonly
    */

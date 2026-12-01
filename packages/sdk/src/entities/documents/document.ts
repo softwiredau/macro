@@ -40,6 +40,7 @@ import {
 } from '../messages/thread';
 import { Project } from '../projects/project';
 import { entitySearch } from '../search/options';
+import type { DocumentHit } from '../search/types';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -268,6 +269,23 @@ export class Document
   /** A handle to a document by id. Details load on first access. */
   static byId(client: MacroClient, id: string): Document {
     return new Document(client, id);
+  }
+
+  /**
+   * A handle seeded from a search hit: its name, file type, owner, times and project read without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: DocumentHit): Document {
+    return new Document(client, hit.document_id).withListed({
+      documentName: hit.document_name,
+      owner: hit.owner_id,
+      fileType: hit.file_type ?? undefined,
+      subType: hit.sub_type ?? undefined,
+      createdAt: hit.metadata?.created_at,
+      updatedAt: hit.metadata?.updated_at,
+      projectId: hit.metadata?.project_id ?? undefined,
+    });
   }
 
   /** Create a markdown document. */
@@ -1230,7 +1248,7 @@ export class Document
   static search = entitySearch({
     filters: { document_filters: {} },
     type: 'document',
-    make: (client, hit) => new Document(client, hit.document_id),
+    make: (client, hit) => Document.fromSearchHit(client, hit),
   });
 
   /**
