@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO agent_proxy_usage (user_id, session_id, reported_bytes)\n             VALUES ($1, $2, 0) ON CONFLICT (user_id, session_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5b2c46d4595637baf7d996e2cb30419cf67a037cb55c487c424954de9f307d1"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_proxy_usage SET reported_bytes = $3, updated_at = now()\n             WHERE user_id = $1 AND session_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2895e829c935a0705a385d059002cebaaf030dc24b305a163c500ec2c2a424b"
+}
