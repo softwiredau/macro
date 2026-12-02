@@ -140,6 +140,10 @@ const setup = (trace: Trace = passthrough) => {
     .decorate(base)
     .decorate({ agent, schedules, heartbeat })
     .decorate({
+      jobs: { list: async () => ({ digests: [], invalid: [] }) },
+      commits: { failingSince: () => undefined },
+    })
+    .decorate({
       chat: {
         dm: async (userId: string, text: string) => {
           sent.push(`${userId}: ${text}`);
