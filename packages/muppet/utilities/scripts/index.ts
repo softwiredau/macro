@@ -434,7 +434,13 @@ export const checkerClient = ({
   died(fail);
   receive((raw) => {
     const message = CheckerMessage.safeParse(raw);
-    if (!message.success) return;
+    // Never dropped: the thread and this side disagree, so neither is trusted.
+    if (!message.success)
+      return fail(
+        new Error(
+          `the checker's thread sent what this side can't read: ${message.error.message}`
+        )
+      );
     const data = message.data;
     if (data.op === 'ready') return resolve();
     if (data.op === 'failed') return fail(new Error(data.error));

@@ -256,7 +256,7 @@ const checkDeadlineMs = 60_000;
 /** A script checked here, or not, if this process can't check (its own process then does). */
 type Precheck =
   | { readonly kind: 'checked'; readonly errors: string | undefined }
-  | { readonly kind: 'unchecked' };
+  | { readonly kind: 'unchecked'; readonly why: 'deadline' | 'error' };
 const precheck = async (
   source: string,
   deadlineMs: number
@@ -264,7 +264,7 @@ const precheck = async (
   const using = check();
   const late = Promise.withResolvers<Precheck>();
   const deadline = setTimeout(
-    () => late.resolve({ kind: 'unchecked' }),
+    () => late.resolve({ kind: 'unchecked', why: 'deadline' }),
     deadlineMs
   );
   try {
@@ -277,7 +277,7 @@ const precheck = async (
     if (checked.kind === 'unchecked') await using.stop();
     return checked;
   } catch {
-    return { kind: 'unchecked' };
+    return { kind: 'unchecked', why: 'error' };
   } finally {
     clearTimeout(deadline);
   }
@@ -307,6 +307,9 @@ export const scripts: Scripts = {
           source,
           Math.min(checkDeadlineMs, timeoutMs)
         );
+        // Why this process didn't check it, so its own process checks it cold.
+        if (checked.kind === 'unchecked')
+          span.set('agent.script_check.skipped', checked.why);
         const left = Math.round(timeoutMs - (performance.now() - startedAt));
         if (left <= 0) {
           span.set('agent.script_outcome', 'timed_out');
