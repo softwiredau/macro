@@ -1,6 +1,6 @@
 <div align="center">
   <a target="_blank" href="https://macro.com">
-    <img width="2400" height="1350" alt="Macro, the unified workspace for your team: a bug report in #eng handed to a coding agent, beside the pull request it opened with its review discussion" src=".github/readme/header.png" />
+    <img width="2400" height="1350" alt="Macro, the unified workspace for your team: Home lists email, channels, tasks and agent sessions together, beside the #offsite channel and the plan it links to" src=".github/readme/header.png" />
   </a>
 
   <br />
@@ -84,7 +84,7 @@ Macro Mail lives in the same interface as channels, docs, tasks, and code. From 
 
 Macro Chat is designed to be more focused than Slack. The first couple of replies show inline and the rest collapse into a thread, so a busy channel stays readable. Copy a link to a message/thread to reference it elsewhere in Macro. Everything is stored in a bidirectional graph, so tasks @link to messages that created them, customer support emails tie into support channels, CRM records get updated when they're discussed in messages, etc. The core idea is that (i) messaging should be the centerpiece around which tasks, mail, docs, and content management are built, all in a lightweight way, and agents should be first-class citizens like human users and (ii) messaging needs to be more focused and readable for technical conversations, and not turn into battles where context is lost and progress is indistinguishable from noise.
 
-![Chat for people and agents: @Macro answers what is left before launch, who owns it, and what is linked](.github/readme/framed/chat.png)
+![Chat for people and agents: in #website, @Macro answers what is left before launch and who owns it](.github/readme/framed/chat.png)
 
 We've also added ways for you to bring in conversations outside of your team into Macro. We wanted to make sure that all your external and internal communication can live in Macro.
 
