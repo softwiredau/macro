@@ -59,7 +59,9 @@ in `packages/sdk`:
   reasoning, deep for a job whose runs keep failing, quick, vision, decide,
   call), and a teammate's `config/models.json` replaces any role. A call's
   brain is a Pi session on the `call` role in its own session file
-  (`behavior/capabilities/calls/brain.ts`); side questions (people, a call's judge and
+  (`behavior/capabilities/calls/brain.ts`), copied scrubbed to
+  `state/private/sessions/call/<month>/` when the call ends, as a wake's is
+  (`behavior/context/transcripts.ts`); side questions (people, a call's judge and
   ask-weigher) are single model calls through `behavior/context/side.ts`. `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
 - Its third-party packages are locked by `bun.lock` here
