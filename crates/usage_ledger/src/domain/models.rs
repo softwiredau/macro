@@ -77,6 +77,44 @@ pub enum UsageKind {
     Mail,
 }
 
+/// What one unit of a SKU is (`usage_sku.unit`).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, strum::EnumString, strum::IntoStaticStr,
+)]
+#[strum(serialize_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum UsageUnit {
+    /// A minute.
+    Minute,
+    /// A call.
+    Call,
+}
+
+/// A SKU's list price in effect at a moment, for showing the rate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListPrice {
+    /// The SKU.
+    pub sku: Sku,
+    /// What one unit is.
+    pub unit: UsageUnit,
+    /// What we charge per unit, in micro-dollars, as a decimal string (a
+    /// unit can cost a fraction of a micro-dollar).
+    pub price_micros_per_unit: String,
+    /// Always `USD`.
+    pub currency: Currency,
+    /// Since when.
+    pub effective_from: DateTime<Utc>,
+}
+
+/// The currency prices are in (`usage_price.currency`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub enum Currency {
+    /// US dollars.
+    #[serde(rename = "USD")]
+    Usd,
+}
+
 /// Which bill pays for a SKU (`usage_sku.pool`).
 #[derive(
     Debug,

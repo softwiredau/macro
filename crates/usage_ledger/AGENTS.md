@@ -12,9 +12,10 @@ micro-dollars, and never changed. Each SKU names the bill that pays for it
 
 - `src/domain/models.rs`: `Sku` (every SKU a producer records), `UsageKind`,
   `Pool`, `EntityType`, `IdempotencyKey`, `NewUsage`, `RecordedUsage`.
-- `src/domain/ports.rs`: `UsageLedger::record`, for producers.
+- `src/domain/ports.rs`: `UsageLedger::record`, for producers;
+  `UsagePrices::list_price`, the rate a screen shows.
 - `src/outbound/pg.rs`: the record transaction (price, event, hourly
-  rollup).
+  rollup) and the list price read.
 
 ## Scope
 

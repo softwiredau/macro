@@ -19,7 +19,8 @@ use crate::domain::overcommit::telemetry::{
 };
 use crate::domain::overcommit::{self, ActivitySample, ActivityTracker, WakeAdmission};
 use crate::domain::ports::{
-    ComputersInUse, EveryComputerInUse, GuestUsage, HostLimitsState, OvercommitRepo, UsageHistory,
+    AwakeMeter, ComputersInUse, EveryComputerInUse, GuestUsage, HostLimitsState, OvercommitRepo,
+    UsageHistory,
 };
 use crate::domain::usage::{self, UsageSample};
 
@@ -42,10 +43,12 @@ pub(super) struct Relief {
     usage_minutes: std::sync::Mutex<HashMap<HostId, DateTime<Utc>>>,
     /// When usage readings were last pruned.
     usage_pruned_at: std::sync::Mutex<Option<DateTime<Utc>>>,
+    /// Where teammate computers' awake minutes are billed.
+    meter: Arc<dyn AwakeMeter>,
 }
 
-impl Default for Relief {
-    fn default() -> Self {
+impl Relief {
+    pub(super) fn new(meter: Arc<dyn AwakeMeter>) -> Self {
         Self {
             activity: std::sync::Mutex::default(),
             wake_queues: std::sync::Mutex::default(),
@@ -53,6 +56,7 @@ impl Default for Relief {
             in_use: Arc::new(EveryComputerInUse),
             usage_minutes: std::sync::Mutex::default(),
             usage_pruned_at: std::sync::Mutex::default(),
+            meter,
         }
     }
 }
@@ -226,7 +230,8 @@ where
         }
 
         // Awake: running a process and not hibernated, whether or not the
-        // host could read its memory. Kept for billing; idempotent.
+        // host could read its memory. A teammate's computer bills the minute;
+        // idempotent, so a failure retries the whole minute next pass.
         let awake: Vec<ComputerId> = guests
             .iter()
             .filter(|guest| {
@@ -237,9 +242,9 @@ where
             .map(|guest| guest.computer_id)
             .collect();
         if !awake.is_empty()
-            && let Err(error) = UsageHistory::record_awake(&self.repo, sampled_at, &awake).await
+            && let Err(error) = self.bill_awake(minute, &awake).await
         {
-            tracing::warn!(host_id = %host, error = ?error, "could not keep awake minutes; the next pass retries");
+            tracing::warn!(host_id = %host, error = ?error, "could not bill awake minutes; the next pass retries");
             return;
         }
 
@@ -267,6 +272,23 @@ where
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(host, minute);
+    }
+
+    /// Bill `minute` for each awake computer that runs a teammate.
+    #[tracing::instrument(name = "computer.usage.bill_awake", skip_all, fields(awake = awake.len(), teammates = tracing::field::Empty), err)]
+    async fn bill_awake(
+        &self,
+        minute: DateTime<Utc>,
+        awake: &[ComputerId],
+    ) -> Result<(), rootcause::Report> {
+        let teammates = UsageHistory::teammate_computers(&self.repo, awake)
+            .await
+            .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
+        tracing::Span::current().record("teammates", teammates.len());
+        if teammates.is_empty() {
+            return Ok(());
+        }
+        self.relief.meter.awake(minute, &teammates).await
     }
 
     /// Delete usage readings past their retention, every

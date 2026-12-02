@@ -3,7 +3,8 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 
 use super::*;
-use crate::domain::models::{EntityRef, EntityType, IdempotencyKey, Sku};
+use crate::domain::models::{EntityRef, EntityType, IdempotencyKey, Sku, UsageUnit};
+use crate::domain::ports::UsagePrices;
 
 const AGENT: &str = "macro|agent@example.com";
 const OWNER: &str = "macro|owner@example.com";
@@ -241,5 +242,64 @@ async fn each_hour_sums_its_events_per_team_user_agent_and_sku(pool: PgPool) {
             (Some(TEAM), at(2, 9, 0), 2, "4", 2, 4, 4),
             (Some(TEAM), at(2, 10, 0), 1, "2", 1, 2, 2),
         ]
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("ledger"))
+)]
+async fn a_list_price_is_the_one_in_effect_and_only_when_sold(pool: PgPool) {
+    let ledger = PgUsageLedger::new(pool.clone());
+    let before_noon = ledger
+        .list_price(Sku::MailMessageSent, at(2, 11, 59))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            before_noon.unit,
+            before_noon.price_micros_per_unit.as_str(),
+            before_noon.effective_from
+        ),
+        (UsageUnit::Call, "2", at(1, 0, 0))
+    );
+    let after = ledger
+        .list_price(Sku::MailMessageSent, at(2, 12, 0))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.price_micros_per_unit, "3");
+    // Priced at cost only, and from before any price: not sold.
+    assert_eq!(
+        ledger
+            .list_price(Sku::MailMessageRead, at(2, 12, 0))
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        ledger
+            .list_price(
+                Sku::MailMessageSent,
+                at(1, 0, 0) - chrono::TimeDelta::seconds(1)
+            )
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_teammate_computer_is_sold_at_3500_micro_dollars_a_minute(pool: PgPool) {
+    let ledger = PgUsageLedger::new(pool);
+    let computer = ledger
+        .list_price(Sku::ComputerTimeStandard, at(2, 12, 0))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (computer.unit, computer.price_micros_per_unit.as_str()),
+        (UsageUnit::Minute, "3500")
     );
 }

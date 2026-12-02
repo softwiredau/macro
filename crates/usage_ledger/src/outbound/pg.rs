@@ -14,9 +14,11 @@ use sqlx::{PgPool, Postgres, Transaction};
 use tracing::{Level, field::Empty};
 use uuid::Uuid;
 
+use chrono::{DateTime, Utc};
+
 use crate::domain::{
-    models::{NewUsage, Pool, RecordError, RecordedUsage},
-    ports::UsageLedger,
+    models::{Currency, ListPrice, NewUsage, Pool, RecordError, RecordedUsage, Sku, UsageUnit},
+    ports::{UsageLedger, UsagePrices},
 };
 
 fn storage(error: sqlx::Error) -> RecordError {
@@ -28,7 +30,7 @@ fn pool_of(name: &str) -> Result<Pool, RecordError> {
         .map_err(|error| RecordError::Storage(rootcause::Report::new(error).into_dynamic()))
 }
 
-/// Postgres implementation of [`UsageLedger`].
+/// Postgres implementation of [`UsageLedger`] and [`UsagePrices`].
 #[derive(Clone)]
 pub struct PgUsageLedger {
     pool: PgPool,
@@ -232,5 +234,44 @@ impl UsageLedger for PgUsageLedger {
             pool,
             replayed: false,
         })
+    }
+}
+
+impl UsagePrices for PgUsageLedger {
+    #[tracing::instrument(name = "usage_ledger.list_price", skip_all, fields(usage.sku = %sku), err(level = Level::WARN))]
+    async fn list_price(
+        &self,
+        sku: Sku,
+        at: DateTime<Utc>,
+    ) -> Result<Option<ListPrice>, RecordError> {
+        let Some(row) = sqlx::query!(
+            r#"
+            SELECT sku.unit, price.price_micros_per_unit::text AS "price!", price.effective_from
+            FROM usage_price price
+            JOIN usage_sku sku ON sku.sku = price.sku
+            WHERE price.sku = $1
+              AND price.team_id IS NULL
+              AND price.price_micros_per_unit IS NOT NULL
+              AND price.effective_from <= $2
+              AND (price.effective_until IS NULL OR price.effective_until > $2)
+            "#,
+            sku.as_str(),
+            at,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?
+        else {
+            return Ok(None);
+        };
+        let unit = UsageUnit::from_str(&row.unit)
+            .map_err(|error| RecordError::Storage(rootcause::Report::new(error).into_dynamic()))?;
+        Ok(Some(ListPrice {
+            sku,
+            unit,
+            price_micros_per_unit: row.price,
+            currency: Currency::Usd,
+            effective_from: row.effective_from,
+        }))
     }
 }

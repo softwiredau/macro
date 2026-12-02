@@ -16,6 +16,8 @@ VALUES ('00000000-0000-0000-0000-0000000007ea', 'Team', 'macro|owner@example.com
 -- and 3; the team pays 1 from Dec 1. mail.inbox.created is made unsellable
 -- and absorbed; mail.message.read has a cost and no customer price;
 -- computer.time.standard has no price.
+-- The tests' own prices only: the seeded computer rate is tested apart.
+DELETE FROM usage_price;
 UPDATE usage_sku SET pool = 'absorbed', resellable = false WHERE sku = 'mail.inbox.created';
 UPDATE usage_sku SET pool = 'absorbed' WHERE sku = 'mail.message.read';
 

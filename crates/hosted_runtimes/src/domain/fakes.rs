@@ -139,8 +139,6 @@ pub struct FakeRepo {
     pub overcommit: overcommit::FakeOvercommit,
     /// Usage readings, each computer's in the order recorded.
     pub usage: Mutex<HashMap<ComputerId, Vec<crate::domain::usage::StoredSample>>>,
-    /// Minutes each computer was awake.
-    pub awake: Mutex<std::collections::HashSet<(ComputerId, chrono::DateTime<chrono::Utc>)>>,
     /// Moves (`domain::moves`), in the order created.
     pub moves: Mutex<Vec<crate::domain::moves::ComputerMove>>,
     /// Image upgrades.
@@ -928,6 +926,24 @@ pub fn deployment() -> crate::domain::enrollment::Deployment {
         app_url: "http://10.210.0.1:3000".parse().unwrap(),
         egress_url: "http://10.210.0.1:41027".parse().unwrap(),
         telemetry_url: None,
+    }
+}
+
+/// The awake minutes billed, in the order billed.
+#[derive(Default)]
+pub struct FakeAwakeMeter(pub Mutex<Vec<(DateTime<Utc>, crate::domain::usage::TeammateComputer)>>);
+
+impl crate::domain::ports::AwakeMeter for FakeAwakeMeter {
+    fn awake<'a>(
+        &'a self,
+        minute: DateTime<Utc>,
+        computers: &'a [crate::domain::usage::TeammateComputer],
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>> {
+        self.0
+            .lock()
+            .unwrap()
+            .extend(computers.iter().map(|computer| (minute, computer.clone())));
+        Box::pin(async { Ok(()) })
     }
 }
 
