@@ -73,7 +73,7 @@ messages appear twice in the user message: once in "Messages to consider"
 (without `traceparent`), and again in the event JSON (with it).
 
 A diagnosis wake's payload (the failure) is left out of its user message,
-(`shownInRequest`, `index.ts:424`): its request already
+(`shownInRequest` in `index.ts`): its request already
 names the failure's fields.
 
 ### Calls (voice)
