@@ -2,13 +2,15 @@
  * How the eval reaches its models: the way a teammate does, through its own
  * relay to Macro's gateways on an agent's Macro key. The agent is named by
  * its enrollment file, `MUPPET_CREDENTIALS_FILE` (the `KEY=value` file a
- * teammate starts with: `MACRO_GATEWAY`, `MACRO_API_KEY`, overrides), read
- * with the teammate's own parsers. No provider key is ever used.
+ * teammate starts with: `MACRO_GATEWAY`, `MACRO_API_KEY`, the Anthropic
+ * gateway, overrides), read with the teammate's own parsers. No provider
+ * key is ever used.
  */
 import { readFile } from 'node:fs/promises';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { parseEnvFile } from '@macro-inc/muppet/utilities/credentials';
 import { addresses } from '../behavior/context/addresses.ts';
+import { anthropicUpstream } from '../behavior/context/children.ts';
 import { macroKey } from '../behavior/context/index.ts';
 import { relayedRuntime } from '../behavior/context/pi.ts';
 import { type Relay, startRelay } from '../behavior/context/relay.ts';
@@ -35,6 +37,8 @@ const relayed = async (file: string): Promise<Relay> => {
     speech: found.value.speech,
     brain: found.value.brain,
     apiKey,
+    // Anthropic's models go through its own gateway, as a teammate's do.
+    anthropic: anthropicUpstream(parsed.values),
   });
 };
 
