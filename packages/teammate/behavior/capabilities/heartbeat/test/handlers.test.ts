@@ -151,6 +151,8 @@ const setup = (trace: Trace = passthrough) => {
         perDayUsd: 10,
         began: clock.now().subtract({ hours: 1 }),
       }),
+      jobs: { list: async () => ({ digests: [], invalid: [] }) },
+      commits: { failingSince: () => undefined },
     })
     .decorate({
       chat: {
