@@ -96,7 +96,7 @@ export const fileLedger = ({
 const dayAt = (now: Temporal.Instant, timeZone: string): Temporal.PlainDate =>
   now.toZonedDateTimeISO(timeZone).toPlainDate();
 
-/** What Claude's `record` reports when a run ends; anything else it records is not a spend. */
+/** What a wake's `record` reports when it ends; anything else it records is not a spend. */
 const Finished = z.object({
   event: z.string(),
   session_id: z.string().optional(),
