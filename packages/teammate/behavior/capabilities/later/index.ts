@@ -22,8 +22,10 @@ import {
   type Digest,
   finalOf,
   finished,
+  type Priority,
   queuePosition,
   type Report,
+  type Role,
   reported,
   resumed,
   statusText,
@@ -217,7 +219,7 @@ export const later = ({
  * whether it got there. `priority` is urgent, high, normal (the default) or
  * low; urgent goes first but never stops a running task. Set `computer:
  * true` for anything on your computer (the browser, a CAPTCHA, the
- * desktop); a task without it isn't given the computer. `role` is the
+ * desktop): only one such task runs at a time. `role` is the
  * model role it runs on: brain (the default), quick, vision or deep.
  */
 export const doLater = async (
@@ -228,9 +230,9 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
-    readonly priority?: 'urgent' | 'high' | 'normal' | 'low';
+    readonly priority?: Priority;
     readonly computer?: boolean;
-    readonly role?: 'brain' | 'quick' | 'vision' | 'deep';
+    readonly role?: Role;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');

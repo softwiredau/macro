@@ -95,7 +95,7 @@ export const Waiting = z.enum([
   'pool_full',
   /** It needs the computer, and another job has it. */
   'computer_busy',
-  /** The spending cap (or the time left to finish in) holds new work. */
+  /** The day's spending cap holds new work. */
   'held',
 ]);
 export type Waiting = z.infer<typeof Waiting>;
@@ -124,9 +124,9 @@ export const Digest = z.object({
    */
   role: Role.optional(),
   /** How soon it should run. */
-  priority: Priority.default('normal'),
+  priority: Priority,
   /** Whether it needs the computer (the browser or the desktop): one such job runs at a time. */
-  computer: z.boolean().default(false),
+  computer: z.boolean(),
   status: Status,
   /** Why it is due and still waiting, while it is. */
   waiting: Waiting.optional(),
@@ -647,12 +647,6 @@ const ordinal = (n: number): string => {
   return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`;
 };
 
-/**
- * The jobs as a wake sees them, so a reply can say what is going on from the
- * job's own record: running (since when), queued (in which place, behind
- * what), blocked (on what), or finished within the hour, each with its
- * latest update. "None." when there are none.
- */
 /** Why a due job waits, in words. */
 const waitingText: Readonly<Record<Waiting, string>> = {
   pool_full:
@@ -661,6 +655,12 @@ const waitingText: Readonly<Record<Waiting, string>> = {
   held: 'held: no new task starts past the spending cap',
 };
 
+/**
+ * The jobs as a wake sees them, so a reply can say what is going on from the
+ * job's own record: running (since when), queued (in which place, behind
+ * what), blocked (on what), or finished within the hour, each with its
+ * latest update. "None." when there are none.
+ */
 export const statusText = (
   digests: readonly Digest[],
   now: Temporal.Instant

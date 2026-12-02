@@ -94,13 +94,15 @@ agent (Claude Code, with its charter and who it is as its system prompt) only
 when it is needed.
 
 A run that answers a message only talks. Anything longer the agent hands to
-itself (`doLater`) and is woken for on its own. Every wake ends with a commit
+itself (`doLater`) and is woken for on its own. A few of those jobs run at
+once (`jobPool` in `agent.json`, 3 unless set), the most urgent first, and
+only one of them on the computer. Every wake ends with a commit
 of this repository, a pull of its remote's `main` with `--rebase`, and a push.
 
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless
-set). Once a day's runs reach the daily cap nothing wakes until the next day,
-and the owner is told once.
+set). Once a day's runs reach the daily cap no new job starts and nothing
+wakes until the next day, and the owner is told once.
 
 Each call the agent is on is a process of its own (`bin/agent joinCall`), so
 a call outlives a restart of the agent.

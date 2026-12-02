@@ -92,10 +92,10 @@ export const fileLedger = ({
   },
 });
 
-/** The owner's calendar day at `now`. */
 /** Where the ledger lives: the run bucket's `budget` directory. */
 export const budgetOwner = 'budget';
 
+/** The owner's calendar day at `now`. */
 export const dayAt = (
   now: Temporal.Instant,
   timeZone: string
