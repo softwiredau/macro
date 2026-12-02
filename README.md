@@ -1,6 +1,6 @@
 <div align="center">
   <a target="_blank" href="https://macro.com">
-    <img width="2400" height="1350" alt="Macro, the unified workspace for your team: a bug report in #eng handed to a coding agent, beside the pull request it opened" src=".github/readme/header.png" />
+    <img width="2400" height="1350" alt="Macro, the unified workspace for your team: a bug report in #eng handed to a coding agent, beside the pull request it opened with its review discussion" src=".github/readme/header.png" />
   </a>
 
   <br />
@@ -182,7 +182,7 @@ Agents also have access to Macro’s SDK and can write and run code to carry out
 - Create routines for work that should happen on a schedule or in response to activity in your workspace.
 - Give agents reusable instructions through skills, so you don’t have to explain the same process every time.
 
-![Agents with omniscient context: Claude Code, mentioned on a customer record, adds them to the SSO allow list](.github/readme/framed/agents.png)
+![Agents with omniscient context: one ask that checks signups, drafts an email and creates a Monday routine](.github/readme/framed/agents.png)
 
 Macro also builds memory from your work across conversations, email, tasks, and documents. That gives agents background on what you’re working on and what matters to you, beyond what you’ve told them in an individual chat.
 
