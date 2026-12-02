@@ -99,14 +99,20 @@ export const checkWithin =
       await writeJson(disk, heartbeat.paths.checks, [...kept, now.toString()]);
       // Not awaited: the check runs as its own wake; the tick goes on.
       void context.stuckChecks
-        .push({ prompt, ...stale })
+        .push({
+          prompt,
+          ...stale,
+          ...(span.traceparent() === undefined
+            ? {}
+            : { traceparent: span.traceparent() }),
+        })
         .catch((error: unknown) =>
           log.event(logs.heartbeat, {
             failed: 'stuck check',
             error: String(error),
           })
         );
-      return { kind: 'done', reply: 'check started' };
+      return { kind: 'started' };
     });
 const reason = 'reason';
 const Firing = z.object({ name: z.string() });
@@ -183,7 +189,7 @@ export const heartbeatHandlers = (
             });
             throw error;
           });
-          if (beaten.kind === 'asleep') return;
+          if (beaten.kind === 'asleep' || beaten.kind === 'checking') return;
           // The tick doesn't wait for the agent: other schedules fire while it works.
           heartbeat.awake.set(reason, beaten.reason);
           void trackMaintenanceTask(() =>
@@ -244,11 +250,16 @@ export const heartbeatHandlers = (
       (sources) => sources.stuckChecks,
       async (check, context) => {
         // A check's run: its own event, so its own short profile.
-        await context.trace(stuckWakeSpan, async (span) => {
-          span.set('agent.stuck.kinds', check.kinds.join(','));
-          const woke = await context.wake(check.prompt);
-          recordOutcome(span, 'agent.stuck', woke);
-        });
+        // In the trace of the tick's decision.
+        await context.trace(
+          stuckWakeSpan,
+          async (span) => {
+            span.set('agent.stuck.kinds', check.kinds.join(','));
+            const woke = await context.wake(check.prompt);
+            recordOutcome(span, 'agent.stuck', woke);
+          },
+          check.traceparent
+        );
       }
     )
     .on(
