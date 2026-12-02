@@ -28,6 +28,8 @@ export type Profile = {
   readonly cwd: string;
   /** Other directories the run may work in. */
   readonly directories: readonly string[];
+  /** The most model turns it may take; unlimited when absent. */
+  readonly maxTurns?: number;
 };
 
 /**

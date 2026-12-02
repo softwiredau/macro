@@ -92,6 +92,7 @@ const recording = () => {
 
 const rig = async ({
   budgetUsd = 5,
+  maxTurns,
   guards = [],
   costPerAnswer = 0,
   after = () => () => undefined,
@@ -100,6 +101,7 @@ const rig = async ({
   askedRole,
 }: {
   readonly budgetUsd?: number;
+  readonly maxTurns?: number;
   readonly guards?: readonly Guard[];
   /** What each of the model's answers costs, in USD. */
   readonly costPerAnswer?: number;
@@ -185,6 +187,7 @@ const rig = async ({
       timeoutMs: 60_000,
       cwd: root,
       directories: [],
+      ...(maxTurns === undefined ? {} : { maxTurns }),
     }),
     environment: async () => ({ PATH: process.env.PATH, GH_TOKEN: undefined }),
     after,
@@ -643,6 +646,22 @@ test('a wake stops at its budget', async () => {
   });
   expect(faux.state.callCount).toBe(1);
   expect(recorded.at(-1)).toMatchObject({ result: 'budget' });
+});
+
+test('a wake stops at its turn cap, as a capped diagnosis wake does', async () => {
+  const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'true' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('never'),
+  ]);
+  expect(await agent.wake(wake())).toEqual({
+    kind: 'failed',
+    error: "stopped at the run's 1 turns",
+  });
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'turns' });
 });
 
 test('a wake stops at its time limit, and the command it was running is killed', async () => {
