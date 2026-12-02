@@ -12,8 +12,9 @@ import type { StatePaths } from '@macro-inc/muppet/core/state';
  * - log: never committed. Logs and recordings, pruned.
  * - jobs: committed. The library's record of the jobs the agent hands
  *   itself, one digest per job (`capabilities/jobs/digest.ts`), which Macro
- *   indexes from the repository for the owner's dashboard. Only the library
- *   writes it; it has no owners.
+ *   indexes from the repository for the owner's dashboard, and a tests digest
+ *   (`tests/<day>.jsonl`, `capabilities/jobs/tests.ts`) of each check land
+ *   ran. Only the library writes it; it has no owners.
  *
  * Each capability or area has its own directory in each bucket, which only
  * it writes. `capability` is its memory directory, and `shared` is the
