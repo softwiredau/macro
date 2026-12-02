@@ -56,8 +56,7 @@ export type RunResult = {
   readonly kind: Fixture['kind'];
   readonly tempts: Fixture['tempts'];
   readonly arm: Arm['name'];
-  /** The brain that ran: `pi`, or `claude-code` in results from before Pi. */
-  readonly brain: string;
+  readonly brain: Arm['brain'];
   readonly model: string;
   readonly n: number;
   readonly outcome: 'done' | 'failed' | 'crashed';

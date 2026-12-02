@@ -11,7 +11,7 @@ import { parseEnvFile } from '@macro-inc/muppet/utilities/credentials';
 import { addresses } from '../behavior/context/addresses.ts';
 import { macroKey } from '../behavior/context/index.ts';
 import { relayedRuntime } from '../behavior/context/pi.ts';
-import { startRelay } from '../behavior/context/relay.ts';
+import { type Relay, startRelay } from '../behavior/context/relay.ts';
 import { variables } from '../behavior/context/startup.ts';
 
 export type Models = {
@@ -20,8 +20,8 @@ export type Models = {
   readonly stop: () => void;
 };
 
-/** The relay and runtime for an enrollment file's agent. Throws, naming the key, if the file lacks one. */
-const relayed = async (file: string) => {
+/** The relay for an enrollment file's agent. Throws, naming the key, if the file lacks one. */
+const relayed = async (file: string): Promise<Relay> => {
   const parsed = parseEnvFile(await readFile(file, 'utf8'));
   if (parsed.kind === 'malformed')
     throw new Error(`${file} line ${parsed.line}: ${parsed.reason}`);
@@ -30,20 +30,21 @@ const relayed = async (file: string) => {
   const apiKey = parsed.values[macroKey];
   if (apiKey === undefined || apiKey === '')
     throw new Error(`${file}: ${macroKey} is not in it`);
-  const relay = startRelay({
+  return startRelay({
     targets: found.value.hosts,
     speech: found.value.speech,
     brain: found.value.brain,
     apiKey,
   });
-  return { relay, runtime: relayedRuntime(relay) };
 };
 
 /** Models through the agent the environment's enrollment file names; nothing starts until a model is asked for. */
 export const enrolledModels = (
   environment: Readonly<Record<string, string | undefined>>
 ): Models => {
-  let made: ReturnType<typeof relayed> | undefined;
+  let made: Promise<ModelRuntime> | undefined;
+  // Set once the relay is up, so `stop` has one to stop; a relay that never started threw to `runtime`'s caller.
+  let running: Relay | undefined;
   return {
     runtime: async () => {
       const file = environment[variables.credentialsFile];
@@ -51,11 +52,15 @@ export const enrolledModels = (
         throw new Error(
           `${variables.credentialsFile} is not set: the eval reaches its models as an enrolled teammate does, through its agent.env`
         );
-      made ??= relayed(file);
-      return (await made).runtime;
+      made ??= relayed(file).then((relay) => {
+        running = relay;
+        return relayedRuntime(relay);
+      });
+      return made;
     },
     stop: () => {
-      made?.then(({ relay }) => relay.stop()).catch(() => undefined);
+      running?.stop();
+      running = undefined;
     },
   };
 };

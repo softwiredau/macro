@@ -201,38 +201,42 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
   const results = join(out, 'results.jsonl');
   // This invocation's runs only: an earlier one's in the same directory would be counted twice.
   await writeFile(results, '');
-  await pooled(jobs, concurrency, async ({ fixture, arm, n }) => {
-    const run = await runOnce(fixture, arm, n, {
-      out,
-      chromium: program,
-      scriptTimeoutMs,
-      ...(principles === undefined ? {} : { principles }),
-      models: models.runtime,
+  try {
+    await pooled(jobs, concurrency, async ({ fixture, arm, n }) => {
+      const run = await runOnce(fixture, arm, n, {
+        out,
+        chromium: program,
+        scriptTimeoutMs,
+        ...(principles === undefined ? {} : { principles }),
+        models: models.runtime,
+      });
+      // A judge that fails leaves the run ungraded, and the rest go on.
+      const { verdict, costUsd, judged } = await judge(fixture, run, judging)
+        .then((graded) => ({ ...graded, judged: true }))
+        .catch((error: unknown) => ({
+          verdict: {
+            pass: false,
+            score: 0,
+            reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
+          },
+          costUsd: 0,
+          judged: false,
+        }));
+      const done: Graded = {
+        ...run,
+        verdict,
+        judgeCostUsd: costUsd,
+        judgeModel: judged ? judgeModel : undefined,
+      };
+      graded.push(done);
+      await appendFile(results, `${JSON.stringify(done)}\n`);
+      console.error(
+        `${fixture.id} ${arm.name}#${n}: ${run.outcome}, checks ${run.checksPassed ? 'ok' : 'failed'}, judge ${verdict?.pass ?? '-'}, ${(run.wallMs / 1000).toFixed(0)} s, $${(run.meter.costUsd ?? 0).toFixed(3)}`
+      );
     });
-    // A judge that fails leaves the run ungraded, and the rest go on.
-    const { verdict, costUsd } = await judge(fixture, run, judging).catch(
-      (error: unknown) => ({
-        verdict: {
-          pass: false,
-          score: 0,
-          reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
-        },
-        costUsd: 0,
-      })
-    );
-    const done: Graded = {
-      ...run,
-      verdict,
-      judgeCostUsd: costUsd,
-      judgeModel,
-    };
-    graded.push(done);
-    await appendFile(results, `${JSON.stringify(done)}\n`);
-    console.error(
-      `${fixture.id} ${arm.name}#${n}: ${run.outcome}, checks ${run.checksPassed ? 'ok' : 'failed'}, judge ${verdict?.pass ?? '-'}, ${(run.wallMs / 1000).toFixed(0)} s, $${(run.meter.costUsd ?? 0).toFixed(3)}`
-    );
-  });
-  models.stop();
+  } finally {
+    models.stop();
+  }
   const doc = report({ runs: graded, faked: FAKED, started });
   await writeFile(join(out, 'results.md'), doc);
   console.log(join(out, 'results.md'));

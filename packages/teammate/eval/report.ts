@@ -39,7 +39,7 @@ const sum = (values: readonly number[]): number =>
 
 export type ArmSummary = {
   readonly arm: ArmName;
-  readonly brain: string;
+  readonly brain: Graded['brain'];
   readonly model: string;
   readonly runs: number;
   readonly successRate: number | undefined;
@@ -70,10 +70,9 @@ export const summarize = (
   runs: readonly Graded[],
   arm: ArmName
 ): ArmSummary | undefined => {
-  const all = runs.filter((run) => run.arm === arm);
-  const first = all[0];
+  const ran = runs.filter((run) => run.arm === arm);
+  const first = ran[0];
   if (first === undefined) return undefined;
-  const ran = all;
   // Cache hit on multi-turn wakes: what was read from cache, of all input.
   const multi = ran.filter((run) => (run.meter.turns ?? 0) > 1);
   const read = sum(multi.map((run) => run.meter.usage.cacheRead));
