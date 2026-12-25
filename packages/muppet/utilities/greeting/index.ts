@@ -36,9 +36,15 @@ export type GreetingPrompt = {
  * sections. Comments are dropped.
  */
 export const parseGreeting = (markdown: string): GreetingPrompt => {
-  const [instructions = '', ...sections] = markdown
-    .replace(comment, '')
-    .split(new RegExp(`^${havePrefix}`, 'm'));
+  let stripped = markdown;
+  let previous = '';
+  while (stripped !== previous) {
+    previous = stripped;
+    stripped = stripped.replace(comment, '');
+  }
+  const [instructions = '', ...sections] = stripped.split(
+    new RegExp(`^${havePrefix}`, 'm')
+  );
   const haves = Object.fromEntries(
     sections.map((section) => {
       const newline = section.indexOf('\n');

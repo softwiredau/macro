@@ -12,13 +12,16 @@ function replaceUserMentions(
   text: string,
   toText: (data: UserMentionData) => string
 ): string {
-  return text.replace(/<m-user-mention>(.*?)<\/m-user-mention>/g, (_, json) => {
-    try {
-      return toText(JSON.parse(json));
-    } catch {
-      return '';
+  return text.replace(
+    /<m-user-mention>([^<]*)<\/m-user-mention>/g,
+    (_, json) => {
+      try {
+        return toText(JSON.parse(json));
+      } catch {
+        return '';
+      }
     }
-  });
+  );
 }
 
 export function parseUserMentions(text: string): string {
@@ -58,7 +61,7 @@ function userMentionIndexedText(data: UserMentionData) {
 
 export function parseContactMentions(text: string): string {
   return text.replace(
-    /<m-contact-mention>(.*?)<\/m-contact-mention>/g,
+    /<m-contact-mention>([^<]*)<\/m-contact-mention>/g,
     (_, json) => {
       try {
         const data = JSON.parse(json);
@@ -71,22 +74,25 @@ export function parseContactMentions(text: string): string {
 }
 
 export function parseDateMentions(text: string): string {
-  return text.replace(/<m-date-mention>(.*?)<\/m-date-mention>/g, (_, body) => {
-    if (!body.trim().startsWith('{')) {
-      return parseDateMentionBody(body)?.displayFormat ?? '';
+  return text.replace(
+    /<m-date-mention>([^<]*)<\/m-date-mention>/g,
+    (_, body) => {
+      if (!body.trim().startsWith('{')) {
+        return parseDateMentionBody(body)?.displayFormat ?? '';
+      }
+      try {
+        const data = JSON.parse(body);
+        return data.displayFormat || '';
+      } catch {
+        return '';
+      }
     }
-    try {
-      const data = JSON.parse(body);
-      return data.displayFormat || '';
-    } catch {
-      return '';
-    }
-  });
+  );
 }
 
 export function parseDocumentMentions(text: string): string {
   return text.replace(
-    /<m-document-mention>(.*?)<\/m-document-mention>/g,
+    /<m-document-mention>([^<]*)<\/m-document-mention>/g,
     (_, json) => {
       try {
         const data = JSON.parse(json);
@@ -100,7 +106,7 @@ export function parseDocumentMentions(text: string): string {
 
 export function parseAgentSessionMentions(text: string): string {
   return text.replace(
-    /<m-agent-session-mention>(.*?)<\/m-agent-session-mention>/g,
+    /<m-agent-session-mention>([^<]*)<\/m-agent-session-mention>/g,
     (_, json) => {
       try {
         const data = JSON.parse(json);
@@ -117,7 +123,7 @@ export function parseAgentSessionMentions(text: string): string {
 }
 
 export function parsePullRequestMentions(text: string): string {
-  return text.replace(/<m-pr-mention>(.*?)<\/m-pr-mention>/g, (_, json) => {
+  return text.replace(/<m-pr-mention>([^<]*)<\/m-pr-mention>/g, (_, json) => {
     try {
       const data = JSON.parse(json);
       return (
@@ -132,11 +138,23 @@ export function parsePullRequestMentions(text: string): string {
   });
 }
 
+const GITHUB_HOSTS = new Set(['github.com', 'www.github.com']);
+const GITHUB_PR_PATH_PATTERN =
+  /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9][0-9]*)(?:\/.*)?$/;
+
 /** `owner/repo#123` for a github.com pull request URL. */
 function githubPullRequestRef(url: string): string | undefined {
-  const match = url.match(
-    /github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9][0-9]*)/
-  );
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return undefined;
+  }
+  if (!GITHUB_HOSTS.has(parsed.hostname)) return undefined;
+  const match = parsed.pathname.match(GITHUB_PR_PATH_PATTERN);
   return match ? `${match[1]}/${match[2]}#${match[3]}` : undefined;
 }
 
@@ -150,7 +168,7 @@ export function parseAccountManagerRequests(text: string): string {
 
 /** `<m-connect-app>` chips read as their call to action. */
 export function parseConnectApps(text: string): string {
-  return text.replace(/<m-connect-app>(.*?)<\/m-connect-app>/g, (_, json) => {
+  return text.replace(/<m-connect-app>([^<]*)<\/m-connect-app>/g, (_, json) => {
     try {
       const data = JSON.parse(json);
       return typeof data.name === 'string' && data.name
@@ -163,7 +181,7 @@ export function parseConnectApps(text: string): string {
 }
 
 export function parseDatabaseQueries(text: string): string {
-  return text.replace(/<m-db-query>(.*?)<\/m-db-query>/g, (_, json) => {
+  return text.replace(/<m-db-query>([^<]*)<\/m-db-query>/g, (_, json) => {
     const data = parseDatabaseQueryJson(json);
     return data?.title || data?.prompt || 'Live database answer';
   });
@@ -189,7 +207,7 @@ export function parseCursorSystemNotifications(text: string): string {
 }
 
 export function parseTagMentions(text: string): string {
-  return text.replace(/<m-tag>(.*?)<\/m-tag>/g, (_, json) => {
+  return text.replace(/<m-tag>([^<]*)<\/m-tag>/g, (_, json) => {
     try {
       const data = JSON.parse(json);
       return data.name ? `#${data.name}` : '';
@@ -200,7 +218,7 @@ export function parseTagMentions(text: string): string {
 }
 
 export function parseLinks(text: string): string {
-  return text.replace(/<m-link>(.*?)<\/m-link>/g, (_, json) => {
+  return text.replace(/<m-link>([^<]*)<\/m-link>/g, (_, json) => {
     try {
       const data = JSON.parse(json);
       return data.text || data.url || '';
@@ -212,7 +230,7 @@ export function parseLinks(text: string): string {
 
 export function parseGroupMentions(text: string): string {
   return text.replace(
-    /<m-group-mention>(.*?)<\/m-group-mention>/g,
+    /<m-group-mention>([^<]*)<\/m-group-mention>/g,
     (_, json) => {
       try {
         const data = JSON.parse(json);
@@ -226,7 +244,7 @@ export function parseGroupMentions(text: string): string {
 
 export function parseDocumentCards(text: string): string {
   return text.replace(
-    /<m-document-card>(.*?)<\/m-document-card>/g,
+    /<m-document-card>([^<]*)<\/m-document-card>/g,
     (_, json) => {
       try {
         const data = JSON.parse(json);
@@ -241,7 +259,7 @@ export function parseDocumentCards(text: string): string {
 /** Replace reply-target nodes with their user-visible preview text. */
 export function parseReplyTargets(text: string): string {
   return text.replace(
-    /<m-reply-target>(.*?)<\/m-reply-target>/gs,
+    /<m-reply-target>([^<]*)<\/m-reply-target>/gs,
     (_, json) => {
       try {
         const data = JSON.parse(json);
@@ -254,7 +272,7 @@ export function parseReplyTargets(text: string): string {
 }
 
 export function parseSnapshots(text: string): string {
-  return text.replace(/<m-snapshot>(.*?)<\/m-snapshot>/g, (_, encoded) => {
+  return text.replace(/<m-snapshot>([^<]*)<\/m-snapshot>/g, (_, encoded) => {
     try {
       // Decode base64 (may also be raw JSON for backward compat)
       const jsonStr = encoded.startsWith('{')
@@ -273,7 +291,7 @@ export function parseSnapshots(text: string): string {
 /** Remove private agent context from user-visible text. */
 export function stripAgentContext(text: string): string {
   const match = text.match(
-    /^<m-agent-context>(.*?)<\/m-agent-context>(?:\r?\n\r?\n)?/s
+    /^<m-agent-context>([^<]*)<\/m-agent-context>(?:\r?\n\r?\n)?/s
   );
   if (!match) return text;
   try {
@@ -381,13 +399,16 @@ function replaceJsonTag(
   tag: string,
   render: (data: MentionTagPayload) => string
 ): string {
-  return text.replace(new RegExp(`<${tag}>(.*?)</${tag}>`, 'gs'), (_, json) => {
-    try {
-      return render(JSON.parse(json));
-    } catch {
-      return '';
+  return text.replace(
+    new RegExp(`<${tag}>([^<]*)</${tag}>`, 'gs'),
+    (_, json) => {
+      try {
+        return render(JSON.parse(json));
+      } catch {
+        return '';
+      }
     }
-  });
+  );
 }
 
 function documentRefToEmbeddingText(data: MentionTagPayload): string {
@@ -475,7 +496,7 @@ export function markdownToEmbeddingText(markdown: string): string {
   // Containers first: their payloads nest further tags that the leaf passes
   // below pick up.
   let text = stripAgentContext(markdown).replace(
-    /<m-snapshot>(.*?)<\/m-snapshot>/gs,
+    /<m-snapshot>([^<]*)<\/m-snapshot>/gs,
     (_, encoded) => snapshotToEmbeddingText(encoded)
   );
   text = flattenTables(text);

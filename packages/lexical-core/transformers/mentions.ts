@@ -275,7 +275,7 @@ export const I_DOCUMENT_MENTION: TextMatchTransformer = {
 // External Document Mentions
 
 function cleanHostname(rawHostname: string): string {
-  const hostname = rawHostname.replace('www.', '').toLowerCase();
+  const hostname = rawHostname.replace(/^www\./, '').toLowerCase();
   if (hostname === 'localhost') {
     return 'dev.macro.com';
   }

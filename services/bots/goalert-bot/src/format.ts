@@ -52,7 +52,7 @@ function shortScope(scope: string): string {
     .split(',')
     .map((part) => {
       const value = part.slice(part.indexOf(':') + 1);
-      return value.includes('.amazonaws.com') ? value.split('.')[0] : value;
+      return value.endsWith('.amazonaws.com') ? value.split('.')[0] : value;
     })
     .join(', ');
 }

@@ -31,7 +31,11 @@ export type Scenario = {
   steps?: Step[];
 };
 
-const quote = (value: string) => JSON.stringify(value);
+const quote = (value: string) =>
+  JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
 
 const button = (label: string) => () =>
   `document.querySelectorAll(${quote(`button[aria-label=${quote(label)}]`)})`;

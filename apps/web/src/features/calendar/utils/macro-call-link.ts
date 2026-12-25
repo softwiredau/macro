@@ -4,6 +4,17 @@ interface CalendarCallContent {
   description?: string | null;
 }
 
+/** Visible text of a calendar HTML fragment, with tags fully removed. */
+function htmlPlainText(html: string): string {
+  let previous = '';
+  let current = html;
+  while (current !== previous) {
+    previous = current;
+    current = current.replace(/<[^>]+>/g, '');
+  }
+  return current.replace(/&amp;/g, '&').trim();
+}
+
 /** Accept only Macro meeting links, including local development links. */
 export function macroCallUrl(value: string): string | undefined {
   try {
@@ -62,10 +73,7 @@ export function removeCalendarMacroCall(
       .replace(
         /<(p|div)\b[^>]*>(?:(?!<(?:p|div)\b)[\s\S])*?<\/\1>/gi,
         (paragraph) => {
-          const text = paragraph
-            .replace(/<[^>]+>/g, '')
-            .replace(/&amp;/g, '&')
-            .trim();
+          const text = htmlPlainText(paragraph);
           const linkedUrl = calendarMacroCallUrl({ description: paragraph });
           const textUrl = text.match(/^Join Macro call:\s*(\S+)$/i)?.[1];
           const generated =

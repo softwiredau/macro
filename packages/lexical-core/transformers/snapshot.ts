@@ -86,7 +86,7 @@ export const E_SNAPSHOT_NODE: ElementTransformer = {
     const hostname =
       window.location.hostname === 'localhost'
         ? 'dev.macro.com'
-        : window.location.hostname.replace('www.', '').toLowerCase();
+        : window.location.hostname.replace(/^www\./, '').toLowerCase();
     const documentUrl = `https://${hostname}/app/${blockName}/${documentId}`;
     return `[${documentName}](${documentUrl})`;
   },

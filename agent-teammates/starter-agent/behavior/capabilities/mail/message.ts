@@ -89,12 +89,29 @@ const decode = (data: string): string => {
 const walk = (part: RawPart | undefined): readonly RawPart[] =>
 	part === undefined ? [] : [part, ...(part.parts ?? []).flatMap(walk)];
 
-export const stripHtml = (html: string): string =>
-	html
-		.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
-		.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi, " $1 ")
-		.replace(/<(br|p|div|tr|li)\b[^>]*>/gi, "\n")
-		.replace(/<[^>]+>/g, " ")
+const stripUntilStable = (html: string, pattern: RegExp, replacement: string) => {
+	let previous = "";
+	let current = html;
+	while (current !== previous) {
+		previous = current;
+		current = current.replace(pattern, replacement);
+	}
+	return current;
+};
+
+export const stripHtml = (html: string): string => {
+	const withoutActive = stripUntilStable(
+		html,
+		/<(script|style)\b[\s\S]*?<\/\1>/gi,
+		" ",
+	);
+	const withHrefs = stripUntilStable(
+		withoutActive,
+		/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi,
+		" $1 ",
+	);
+	const withBreaks = withHrefs.replace(/<(br|p|div|tr|li)\b[^>]*>/gi, "\n");
+	return stripUntilStable(withBreaks, /<[^>]+>/g, " ")
 		.replace(/&nbsp;/g, " ")
 		.replace(/&amp;/g, "&")
 		.replace(/&lt;/g, "<")
@@ -103,6 +120,7 @@ export const stripHtml = (html: string): string =>
 		.replace(/&#39;/g, "'")
 		.replace(/[ \t]+/g, " ")
 		.replace(/\n\s*\n+/g, "\n");
+};
 
 /** The mail's text: its plain part, or its HTML part stripped. Attachments are never read. */
 export const bodyText = (payload: RawPart | undefined): string => {

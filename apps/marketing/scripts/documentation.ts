@@ -9,6 +9,23 @@ import { FEATURE_PAGES } from '../src/features/marketing/core/navigation';
 import { TUTORIAL_VIDEOS } from '../src/features/marketing/core/tutorial-videos';
 import { curateSearchPages, publicSearchPages } from './site-search';
 
+function jsLiteral(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+}
+
+function stripTags(value: string): string {
+  let previous = '';
+  let current = value;
+  while (current !== previous) {
+    previous = current;
+    current = current.replace(/<[^>]*>/g, ' ');
+  }
+  return current;
+}
+
 const docsRoot = path.resolve(import.meta.dirname, '../../docs');
 const moduleId = 'virtual:macro-docs';
 const resolvedId = `\0${moduleId}`;
@@ -250,9 +267,7 @@ export function documentation(): Plugin {
               keywords: [...body.matchAll(/^#{1,6} (.+)$/gm)]
                 .map((m) => m[1])
                 .join(' '),
-              text: `${description} ${body}`
-                .replace(/<[^>]*>/g, ' ')
-                .replace(/\s+/g, ' '),
+              text: stripTags(`${description} ${body}`).replace(/\s+/g, ' '),
             };
           });
         const groups = new Map<string, string>();
@@ -276,8 +291,8 @@ export function documentation(): Plugin {
           })),
         ]);
         if (id === resolvedSearchId)
-          return `export const searchPages = ${JSON.stringify(searchPages)};`;
-        return `export const pages = ${JSON.stringify(pages.map(({ text: _text, ...page }) => page))};\nexport const navigation = ${JSON.stringify(config.navigation.pages)};\nexport const loaders = {${pages.map((p) => `${JSON.stringify(p.slug)}: () => import(${JSON.stringify(`macro-doc:${p.slug}`)})`).join(',')}};`;
+          return `export const searchPages = ${jsLiteral(searchPages)};`;
+        return `export const pages = ${jsLiteral(pages.map(({ text: _text, ...page }) => page))};\nexport const navigation = ${jsLiteral(config.navigation.pages)};\nexport const loaders = {${pages.map((p) => `${jsLiteral(p.slug)}: () => import(${jsLiteral(`macro-doc:${p.slug}`)})`).join(',')}};`;
       }
       if (id.startsWith(`${docsRoot}/`) && id.endsWith('.mdx')) {
         const slug = path.relative(docsRoot, id).replace(/\.mdx$/, '');

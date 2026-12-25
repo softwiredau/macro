@@ -71,8 +71,13 @@ function formatTimeOfDay(time: CalendarEventEntityTime | undefined): string {
 /** Plain-text preview of a description that may carry HTML from the source. */
 function descriptionPreview(raw: string | undefined): string {
   if (!raw) return '';
-  return raw
-    .replace(/<[^>]*>/g, ' ')
+  let previous = '';
+  let stripped = raw;
+  while (stripped !== previous) {
+    previous = stripped;
+    stripped = stripped.replace(/<[^>]*>/g, ' ');
+  }
+  return stripped
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')

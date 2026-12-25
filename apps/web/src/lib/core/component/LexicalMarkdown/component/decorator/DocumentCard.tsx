@@ -427,7 +427,9 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
 
   const handleCopy = async () => {
     try {
-      let hostname = window.location.hostname.replace('www.', '').toLowerCase();
+      let hostname = window.location.hostname
+        .replace(/^www\./, '')
+        .toLowerCase();
       if (hostname === 'localhost') {
         hostname = 'dev.macro.com';
       }

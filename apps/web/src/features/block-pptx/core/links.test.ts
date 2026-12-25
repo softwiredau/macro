@@ -74,6 +74,7 @@ describe('link strings', () => {
     expect(safeUrl('https://macro.com')).toBe(true);
     expect(safeUrl('mailto:a@b.co')).toBe(true);
     expect(safeUrl('javascript:alert(1)')).toBe(false);
+    expect(safeUrl('java\nscript:alert(1)')).toBe(false);
     expect(safeUrl('file:///etc/passwd')).toBe(false);
   });
 });

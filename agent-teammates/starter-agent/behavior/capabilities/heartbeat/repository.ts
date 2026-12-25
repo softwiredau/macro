@@ -60,5 +60,14 @@ export const pushedRef = ({
 export const branchRef = (branch: string): string => `refs/heads/${branch}`;
 
 /** `owner/name` from a GitHub remote's URL, or undefined if it isn't one. */
-export const githubRepo = (url: string): string | undefined =>
-	/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?\s*$/.exec(url)?.[1];
+const GITHUB_HTTPS_REMOTE =
+	/^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i;
+const GITHUB_SSH_REMOTE = /^git@github\.com:([\w.-]+\/[\w.-]+?)(?:\.git)?$/i;
+
+export const githubRepo = (url: string): string | undefined => {
+	const trimmed = url.trim();
+	return (
+		GITHUB_HTTPS_REMOTE.exec(trimmed)?.[1] ??
+		GITHUB_SSH_REMOTE.exec(trimmed)?.[1]
+	);
+};

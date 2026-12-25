@@ -52,7 +52,12 @@ export const VNC_FRAME_CSP =
  * regexes where such text can occur.
  */
 export function vncFrameDocument(code: string): string {
-  const inline = code.replace(/<(\/?script|!--)/gi, '\\x3c$1');
+  let inline = code;
+  let previous = '';
+  while (inline !== previous) {
+    previous = inline;
+    inline = inline.replace(/<(\/?script|!--)/gi, '\\x3c$1');
+  }
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${VNC_FRAME_CSP}"><style>html,body,#screen{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}</style></head><body><div id="screen"></div><script type="module">${inline}</script></body></html>`;
 }
 

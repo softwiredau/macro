@@ -50,9 +50,18 @@ export const upstreamRef = ({
 
 export const branchRef = (branch: string): string => `refs/heads/${branch}`;
 
+const GITHUB_HTTPS_REMOTE =
+  /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i;
+const GITHUB_SSH_REMOTE = /^git@github\.com:([\w.-]+\/[\w.-]+?)(?:\.git)?$/i;
+
 /** `owner/name` from a GitHub remote's URL, or undefined if it isn't one. */
-export const githubRepo = (url: string): string | undefined =>
-  /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?\s*$/.exec(url)?.[1];
+export const githubRepo = (url: string): string | undefined => {
+  const trimmed = url.trim();
+  return (
+    GITHUB_HTTPS_REMOTE.exec(trimmed)?.[1] ??
+    GITHUB_SSH_REMOTE.exec(trimmed)?.[1]
+  );
+};
 
 /**
  * The argv of a git command in `directory`, never running a hook: hooks are
