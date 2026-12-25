@@ -102,7 +102,7 @@ const stripUntilStable = (html: string, pattern: RegExp, replacement: string) =>
 export const stripHtml = (html: string): string => {
 	const withoutActive = stripUntilStable(
 		html,
-		/<(script|style)\b[\s\S]*?<\/\1>/gi,
+		/<(script|style)\b[^>]*>[\s\S]*?<\/\1\b[^>]*>/gi,
 		" ",
 	);
 	const withHrefs = stripUntilStable(
@@ -113,11 +113,11 @@ export const stripHtml = (html: string): string => {
 	const withBreaks = withHrefs.replace(/<(br|p|div|tr|li)\b[^>]*>/gi, "\n");
 	return stripUntilStable(withBreaks, /<[^>]+>/g, " ")
 		.replace(/&nbsp;/g, " ")
-		.replace(/&amp;/g, "&")
 		.replace(/&lt;/g, "<")
 		.replace(/&gt;/g, ">")
 		.replace(/&quot;/g, '"')
 		.replace(/&#39;/g, "'")
+		.replace(/&amp;/g, "&")
 		.replace(/[ \t]+/g, " ")
 		.replace(/\n\s*\n+/g, "\n");
 };

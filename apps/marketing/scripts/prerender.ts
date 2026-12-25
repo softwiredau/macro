@@ -32,11 +32,11 @@ function stripUntilStable(html: string, pattern: RegExp): string {
 }
 
 function stripStyleTags(html: string): string {
-  return stripUntilStable(html, /<style\b[^>]*>[\s\S]*?<\/style\s*>/gi);
+  return stripUntilStable(html, /<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi);
 }
 
 function stripScriptTags(html: string): string {
-  return stripUntilStable(html, /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi);
+  return stripUntilStable(html, /<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi);
 }
 
 // Scene modules parse their SVG sources with DOMParser at import time;
