@@ -25,7 +25,29 @@
             }
           }
         ],
-        "responses": {}
+        "responses": {
+          "200": {
+            "description": "Proxied image bytes"
+          },
+          "400": {
+            "description": "Invalid URL"
+          },
+          "403": {
+            "description": "URL resolves to a private or internal address"
+          },
+          "415": {
+            "description": "Upstream content type is not an allowed image type"
+          },
+          "422": {
+            "description": "Upstream response exceeds the size limit"
+          },
+          "502": {
+            "description": "Upstream fetch failed"
+          },
+          "504": {
+            "description": "Upstream fetch timed out"
+          }
+        }
       }
     },
     "/unfurl": {

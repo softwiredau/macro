@@ -1,5 +1,5 @@
 import type { PortalScope } from '@core/component/ScopedPortal';
-import type { GetDocumentResponseDataViewLocation } from '@service-storage/generated/schemas/getDocumentResponseDataViewLocation';
+import type { GetDocumentResponseData } from '@service-storage/generated/schemas/getDocumentResponseData';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import {
   type Accessor,
@@ -33,6 +33,9 @@ import type {
   LocationSearchParams,
   PdfShareLocation,
 } from '../signal/location';
+
+type GetDocumentResponseDataViewLocation =
+  GetDocumentResponseData['viewLocation'];
 
 export type PdfDocumentPermissions = {
   canComment: boolean;

@@ -2565,7 +2565,7 @@
       "get": {
         "tags": ["import"],
         "summary": "Get the authenticated user's import state: discovery runs plus visible\nledger rows.",
-        "operationId": "get_state_handler",
+        "operationId": "get_import_state",
         "responses": {
           "200": {
             "description": "Current import state",
@@ -2949,7 +2949,7 @@
       "get": {
         "tags": ["onboarding"],
         "summary": "Get the authenticated user's onboarding state.",
-        "operationId": "get_state_handler",
+        "operationId": "get_onboarding_state",
         "responses": {
           "200": {
             "description": "Current onboarding state",

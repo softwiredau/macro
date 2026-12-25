@@ -4573,28 +4573,28 @@ export type DiscoverHandlerResponses = {
 
 export type DiscoverHandlerResponse = DiscoverHandlerResponses[keyof DiscoverHandlerResponses];
 
-export type GetStateHandlerData = {
+export type GetImportStateData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/import/state';
 };
 
-export type GetStateHandlerErrors = {
+export type GetImportStateErrors = {
     /**
      * Internal server error
      */
     500: unknown;
 };
 
-export type GetStateHandlerResponses = {
+export type GetImportStateResponses = {
     /**
      * Current import state
      */
     200: ImportState;
 };
 
-export type GetStateHandlerResponse = GetStateHandlerResponses[keyof GetStateHandlerResponses];
+export type GetImportStateResponse = GetImportStateResponses[keyof GetImportStateResponses];
 
 export type WorkspaceReportHandlerData = {
     body?: never;
@@ -4822,28 +4822,28 @@ export type EditExplicitMemoryResponses = {
 
 export type EditExplicitMemoryResponse = EditExplicitMemoryResponses[keyof EditExplicitMemoryResponses];
 
-export type GetStateHandler2Data = {
+export type GetOnboardingStateData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/onboarding';
 };
 
-export type GetStateHandler2Errors = {
+export type GetOnboardingStateErrors = {
     /**
      * Internal server error
      */
     500: unknown;
 };
 
-export type GetStateHandler2Responses = {
+export type GetOnboardingStateResponses = {
     /**
      * Current onboarding state
      */
     200: OnboardingState;
 };
 
-export type GetStateHandler2Response = GetStateHandler2Responses[keyof GetStateHandler2Responses];
+export type GetOnboardingStateResponse = GetOnboardingStateResponses[keyof GetOnboardingStateResponses];
 
 export type CompleteHandlerData = {
     body: CompleteOnboardingRequest;

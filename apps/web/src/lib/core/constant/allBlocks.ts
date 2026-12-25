@@ -9,13 +9,15 @@ import {
 import type { SubType } from '@entity';
 import type { ItemType } from '@service-storage/client';
 import type { BasicDocumentSubTypeProperty } from '@service-storage/generated/schemas';
-import type { BasicDocumentFileType } from '@service-storage/generated/schemas/basicDocumentFileType';
+import type { BasicDocument } from '@service-storage/generated/schemas/basicDocument';
 import {
   ENABLE_DOCX_TO_PDF,
   enableDocxEditor,
   isFeatureEnabled,
 } from './featureFlags';
 import { DefaultFilename } from './filename';
+
+type BasicDocumentFileType = BasicDocument['fileType'];
 
 const discoveredBlockDefinitions = Object.values<AnyBlockDefinition>(
   import.meta.glob('../../../features/*/definition.ts', {

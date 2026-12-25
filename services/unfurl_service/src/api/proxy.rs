@@ -25,6 +25,15 @@ pub struct ProxyParams {
   get,
   path="/proxy",
   params(("url" = String, Query, description = "The url to proxy from")),
+  responses(
+    (status = 200, description = "Proxied image bytes"),
+    (status = 400, description = "Invalid URL"),
+    (status = 403, description = "URL resolves to a private or internal address"),
+    (status = 415, description = "Upstream content type is not an allowed image type"),
+    (status = 422, description = "Upstream response exceeds the size limit"),
+    (status = 502, description = "Upstream fetch failed"),
+    (status = 504, description = "Upstream fetch timed out"),
+  )
 )]
 #[tracing::instrument(err(Debug, level = Level::WARN), skip(http_client, request))]
 pub async fn proxy_request_handler(

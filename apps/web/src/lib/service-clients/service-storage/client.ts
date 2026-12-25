@@ -188,7 +188,7 @@ import type { UserPinsResponse } from './generated/schemas/userPinsResponse';
 import type { UserViewsResponse } from './generated/schemas/userViewsResponse';
 import type { View } from './generated/schemas/view';
 import type { ViewsResponse } from './generated/schemas/viewsResponse';
-import { saveDocumentHandlerResponse } from './generated/zod';
+import { SaveDocumentHandlerResponse } from './generated/zod';
 import type { ItemType } from './itemType';
 
 export type { HistoryItemType, ItemType } from './itemType';
@@ -2188,7 +2188,7 @@ export const storageServiceClient = {
     const { data } = result.value;
 
     const metadata =
-      saveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
+      SaveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
         data.documentMetadata
       );
     if (!metadata.success) {
@@ -2218,7 +2218,7 @@ export const storageServiceClient = {
     const { data } = result.value;
 
     const metadata =
-      saveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
+      SaveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
         data.documentMetadata
       );
     if (!metadata.success) {
@@ -2459,7 +2459,7 @@ export const storageServiceClient = {
     const { data } = result.value;
 
     const metadata =
-      saveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
+      SaveDocumentHandlerResponse.shape.data.shape.documentMetadata.safeParse(
         data.documentMetadata
       );
     if (!metadata.success) {
