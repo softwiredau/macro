@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { GetUnfurlBulkData, GetUnfurlBulkErrors, GetUnfurlBulkResponses, GetUnfurlData, GetUnfurlErrors, GetUnfurlResponses, ProxyRequestHandlerData } from './types.gen.js';
+import type { GetUnfurlBulkData, GetUnfurlBulkErrors, GetUnfurlBulkResponses, GetUnfurlData, GetUnfurlErrors, GetUnfurlResponses, ProxyRequestHandlerData, ProxyRequestHandlerErrors, ProxyRequestHandlerResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -57,8 +57,8 @@ export class Sdk extends HeyApiClient {
         Sdk.__registry.set(this, args?.key);
     }
 
-    public proxyRequestHandler<ThrowOnError extends boolean = false>(options: Options<ProxyRequestHandlerData, ThrowOnError>): RequestResult<unknown, unknown, ThrowOnError> {
-        return (options.client ?? this.client).get<unknown, unknown, ThrowOnError>({ url: '/proxy', ...options });
+    public proxyRequestHandler<ThrowOnError extends boolean = false>(options: Options<ProxyRequestHandlerData, ThrowOnError>): RequestResult<ProxyRequestHandlerResponses, ProxyRequestHandlerErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ProxyRequestHandlerResponses, ProxyRequestHandlerErrors, ThrowOnError>({ url: '/proxy', ...options });
     }
 
     /**

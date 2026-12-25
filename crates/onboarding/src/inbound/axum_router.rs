@@ -87,6 +87,7 @@ fn error_response(e: OnboardingError) -> Response {
 #[utoipa::path(
     get,
     path = "/onboarding",
+    operation_id = "get_onboarding_state",
     responses(
         (status = 200, description = "Current onboarding state", body = OnboardingState),
         (status = 500, description = "Internal server error"),

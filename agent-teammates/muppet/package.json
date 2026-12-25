@@ -15,5 +15,8 @@
 		"@biomejs/biome": "2.6.6",
 		"@types/bun": "latest",
 		"typescript": "^5"
+	},
+	"overrides": {
+		"cross-spawn": "7.1.2"
 	}
 }

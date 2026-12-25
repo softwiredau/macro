@@ -26,5 +26,8 @@
 		"@biomejs/cli-linux-x64-musl": "2.6.6",
 		"@types/bun": "latest",
 		"temporal-spec": "^1.0.1"
+	},
+	"overrides": {
+		"cross-spawn": "7.1.2"
 	}
 }

@@ -97,7 +97,7 @@ import { useCurrentTeamQuery } from '@queries/team/teams';
 import { blockNameToItemType } from '@service-storage/client';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { LinkShare } from '@service-storage/generated/schemas/linkShare';
-import type { SharePermissionV2ChannelSharePermissions } from '@service-storage/generated/schemas/sharePermissionV2ChannelSharePermissions';
+import type { SharePermissionV2 } from '@service-storage/generated/schemas/sharePermissionV2';
 import { createCallback } from '@solid-primitives/rootless';
 import { useNavigate } from '@solidjs/router';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
@@ -155,6 +155,9 @@ import {
 } from './linkShare';
 import { ShareDialogFrame, ShareDialogTitle } from './ShareDialogFrame';
 import { getShareDrawerRecipientInput } from './ShareDrawer';
+
+type SharePermissionV2ChannelSharePermissions =
+  SharePermissionV2['channelSharePermissions'];
 
 false && clickOutside;
 

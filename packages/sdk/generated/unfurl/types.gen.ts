@@ -110,6 +110,40 @@ export type ProxyRequestHandlerData = {
     url: '/proxy';
 };
 
+export type ProxyRequestHandlerErrors = {
+    /**
+     * Invalid URL
+     */
+    400: unknown;
+    /**
+     * URL resolves to a private or internal address
+     */
+    403: unknown;
+    /**
+     * Upstream content type is not an allowed image type
+     */
+    415: unknown;
+    /**
+     * Upstream response exceeds the size limit
+     */
+    422: unknown;
+    /**
+     * Upstream fetch failed
+     */
+    502: unknown;
+    /**
+     * Upstream fetch timed out
+     */
+    504: unknown;
+};
+
+export type ProxyRequestHandlerResponses = {
+    /**
+     * Proxied image bytes
+     */
+    200: unknown;
+};
+
 export type GetUnfurlData = {
     body?: never;
     path?: never;

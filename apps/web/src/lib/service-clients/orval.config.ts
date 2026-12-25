@@ -8,6 +8,7 @@ export default defineConfig({
       schemas: './service-auth/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -21,6 +22,7 @@ export default defineConfig({
       schemas: './service-calendar/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -34,6 +36,7 @@ export default defineConfig({
       schemas: './service-cognition/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -47,6 +50,7 @@ export default defineConfig({
       schemas: './service-connection/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -60,6 +64,7 @@ export default defineConfig({
       schemas: './service-contacts/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -73,6 +78,7 @@ export default defineConfig({
       schemas: './service-email/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -88,6 +94,7 @@ export default defineConfig({
       schemas: './service-notification/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -100,9 +107,9 @@ export default defineConfig({
       mode: 'split',
       target: './service-organization/generated/zod.ts',
       schemas: './service-organization/generated/schemas',
-      biome: true,
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -116,9 +123,9 @@ export default defineConfig({
       target: './service-properties/generated/zod.ts',
       schemas: './service-properties/generated/schemas',
       indexFiles: false,
-      biome: true,
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -132,6 +139,7 @@ export default defineConfig({
       schemas: './service-scheduled-action/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -145,6 +153,7 @@ export default defineConfig({
       schemas: './service-search/generated/models',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -158,6 +167,7 @@ export default defineConfig({
       schemas: './service-static-files/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -170,9 +180,9 @@ export default defineConfig({
       mode: 'split',
       target: './service-storage/generated/zod.ts',
       schemas: './service-storage/generated/schemas',
-      biome: true,
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -202,12 +212,15 @@ export default defineConfig({
   },
   syncService: {
     output: {
-      biome: true,
       // Keep the existing transport for binary payloads and permission tokens.
       // Generate shared HTTP models alongside the Bebop websocket schema.
+      // Orval 8 requires a target even when only schemas are consumed.
+      client: 'fetch',
+      target: './service-sync/generated/http/client.ts',
       schemas: './service-sync/generated/http/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -221,6 +234,7 @@ export default defineConfig({
       schemas: './service-unfurl/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {
@@ -234,6 +248,7 @@ export default defineConfig({
       schemas: './service-agent-harness/generated/schemas',
       override: {
         useDates: false,
+        aliasCombinedTypes: true,
       },
     },
     input: {

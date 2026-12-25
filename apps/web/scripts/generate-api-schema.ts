@@ -7,6 +7,7 @@
 // This script generates OpenAPI schemas by running the local Rust binaries
 // instead of fetching from deployed services.
 
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { $, write } from "bun";
 import { type Service, services } from "./services";
@@ -179,22 +180,26 @@ const processService = async (
 			await $`bun ${path.resolve(import.meta.dirname, "generate-push-schema.ts")}`;
 		}
 
-		// Orval bug workaround: with input.filters, excluded schemas are not
-		// generated, but the schemas barrel still re-exports them. Drop barrel
-		// exports whose target file does not exist.
-		const schemasIndex = path.join(generatedDir, "schemas", "index.ts");
-		if (await Bun.file(schemasIndex).exists()) {
-			const lines = (await Bun.file(schemasIndex).text()).split("\n");
-			const kept: string[] = [];
-			for (const line of lines) {
-				const target = line.match(/^export \* from ['"]\.\/(.+)['"];$/);
-				const file = target
-					? Bun.file(path.join(generatedDir, "schemas", `${target[1]}.ts`))
-					: null;
-				if (file && !(await file.exists())) continue;
-				kept.push(line);
-			}
-			await write(schemasIndex, kept.join("\n"));
+		// Orval 8's barrel omits nested schema files that the app still imports
+		// from the generated index. Rebuild the barrel from the files on disk,
+		// which also drops stale exports for filtered-out schemas.
+		for (const barrelDir of ["schemas", "models"]) {
+			const dir = path.join(generatedDir, barrelDir);
+			const schemasIndex = path.join(dir, "index.ts");
+			if (!(await Bun.file(schemasIndex).exists())) continue;
+			const existing = await Bun.file(schemasIndex).text();
+			const header = existing
+				.split("\n")
+				.filter((line) => !line.startsWith("export * from "))
+				.join("\n")
+				.replace(/\n+$/, "");
+			const files = (await fs.readdir(dir))
+				.filter((file) => file.endsWith(".ts") && file !== "index.ts")
+				.sort();
+			const exports = files
+				.map((file) => `export * from './${file}';`)
+				.join("\n");
+			await write(schemasIndex, `${header}\n\n${exports}\n`);
 		}
 
 		// Special handling for document-cognition: generate AI tool schema types.

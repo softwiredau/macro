@@ -224,6 +224,7 @@ fn unknown_source_response(source: &str) -> Response {
 #[utoipa::path(
     get,
     path = "/import/state",
+    operation_id = "get_import_state",
     responses(
         (status = 200, description = "Current import state", body = ImportState),
         (status = 500, description = "Internal server error"),

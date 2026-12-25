@@ -4,5 +4,8 @@
   "private": true,
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.73.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   }
 }

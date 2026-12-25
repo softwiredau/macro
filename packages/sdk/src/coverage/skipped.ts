@@ -215,8 +215,8 @@ export const cognitionExcluded = [
   'cancelNotionHandler',
   'cancelWorkspaceHandler',
   'workspaceReportHandler',
-  'getStateHandler',
-  'getStateHandler2',
+  'getImportState',
+  'getOnboardingState',
   'completeHandler',
   // Sidebar setup and import cards remember dismissals per user (web app only).
   'dismissedPromptsHandler',

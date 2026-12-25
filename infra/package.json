@@ -39,6 +39,9 @@
   "resolutions": {
     "ts-node": "10.8.0"
   },
+  "overrides": {
+    "cross-spawn": "7.1.2"
+  },
   "packageManager": "bun@1.2.0",
   "engines": {
     "node": ">=21"

@@ -6,7 +6,7 @@ import type { WithCustomUserInput } from '@core/user';
 import { useSendMessageToPeople } from '@core/util/channels';
 import { newMessageId } from '@queries/messages/mutations';
 import type { NewAttachment } from '@service-storage/generated/schemas/newAttachment';
-import type { SharePermissionV2ChannelSharePermissions } from '@service-storage/generated/schemas/sharePermissionV2ChannelSharePermissions';
+import type { SharePermissionV2 } from '@service-storage/generated/schemas/sharePermissionV2';
 import { itemTypeToReferenceEntityType } from '@service-storage/itemType';
 import { err, ok } from 'neverthrow';
 import type { Accessor } from 'solid-js';
@@ -27,6 +27,9 @@ import {
   type ShareLocation,
 } from './primitives/create-share-form';
 import { changeChannelAccess } from './queries/channel-access';
+
+type SharePermissionV2ChannelSharePermissions =
+  SharePermissionV2['channelSharePermissions'];
 
 export type {
   ChannelAccessLevel,
