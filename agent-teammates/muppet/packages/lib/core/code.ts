@@ -35,11 +35,18 @@ export const calling = (
 	input?: unknown,
 ): string =>
 	[
-		`import type { ${script.name} as Script } from ${JSON.stringify(script.file)};`,
-		`import { ${called.name} as called } from ${JSON.stringify(called.file)};`,
+		`import type { ${script.name} as Script } from ${jsLiteral(script.file)};`,
+		`import { ${called.name} as called } from ${jsLiteral(called.file)};`,
 		"",
-		`export const main = ({ context }: Script) => called(context${input === undefined ? "" : `, ${JSON.stringify(input)}`});`,
+		`export const main = ({ context }: Script) => called(context${input === undefined ? "" : `, ${jsLiteral(input)}`});`,
 	].join("\n");
+
+/** JSON for embedding in generated JavaScript, including `<` so `</script>` cannot break out. */
+const jsLiteral = (value: unknown): string =>
+	JSON.stringify(value).replace(
+		/[<>\u2028\u2029]/g,
+		(ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
 
 /** What running an agent-written module produced. `logs` is everything it passed to `log`. */
 export type Executed =

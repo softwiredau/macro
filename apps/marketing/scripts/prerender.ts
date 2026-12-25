@@ -21,6 +21,24 @@ import { Window as HappyWindow } from 'happy-dom';
 import type { PageSeo } from '../src/app/utils/utilSeo';
 import { verifyHomepage } from './verifyHomepage';
 
+function stripUntilStable(html: string, pattern: RegExp): string {
+  let previous = '';
+  let current = html;
+  while (current !== previous) {
+    previous = current;
+    current = current.replace(pattern, '');
+  }
+  return current;
+}
+
+function stripStyleTags(html: string): string {
+  return stripUntilStable(html, /<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi);
+}
+
+function stripScriptTags(html: string): string {
+  return stripUntilStable(html, /<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi);
+}
+
 // Scene modules parse their SVG sources with DOMParser at import time;
 // happy-dom (pure JS, no browser) provides it for the SSR render.
 (globalThis as Record<string, unknown>).DOMParser = new HappyWindow().DOMParser;
@@ -251,7 +269,7 @@ function extractFaq(rootHtml: string): { q: string; a: string }[] {
   // happy-dom mis-parses <style> blocks nested inside inline SVGs (e.g. the
   // header logo) and silently drops everything after them, which made every
   // FAQ invisible to this extractor. Styles carry no FAQ content — strip them.
-  doc.body.innerHTML = rootHtml.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '');
+  doc.body.innerHTML = stripStyleTags(rootHtml);
   const items: { q: string; a: string }[] = [];
   // Feature pages: <details class="*-faq__item"> with <summary><span> + .faq__answer.
   for (const el of doc.querySelectorAll('details[class*="faq__item"]')) {
@@ -492,7 +510,7 @@ function buildHtml(
   // renderToStringAsync appends hydration-data scripts (self.$R/_$HY) after
   // suspended boundaries; the client re-renders instead of hydrating, so they
   // are dead weight that throws on load. The app itself renders no <script>.
-  const cleanRoot = rootHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
+  const cleanRoot = stripScriptTags(rootHtml);
 
   const rootOpen = '<div id="root">';
   if (!html.includes(`${rootOpen}</div>`)) {

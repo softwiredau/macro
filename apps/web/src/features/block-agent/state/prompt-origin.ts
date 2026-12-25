@@ -183,8 +183,20 @@ function readDiscussion(discussion: Element): Discussion | undefined {
 
 /** `a/b` from a GitHub URL, or the URL itself. */
 function repoName(url: string): string {
-  const found = /github\.com\/([^/]+\/[^/?#]+)/.exec(url);
-  return found ? found[1].replace(/\.git$/, '') : url;
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.hostname !== 'github.com' &&
+      parsed.hostname !== 'www.github.com'
+    ) {
+      return url;
+    }
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    if (parts.length < 2) return url;
+    return `${parts[0]}/${parts[1]!.replace(/\.git$/, '')}`;
+  } catch {
+    return url;
+  }
 }
 
 /** Why a routine ran, after its name: `every weekday at 9:00`. */

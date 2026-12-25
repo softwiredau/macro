@@ -8,7 +8,10 @@ export function SpreadsheetCellLinks(props: { value: string }) {
     while (remaining) {
       const web = findNextAutoLinkMatch(remaining);
       // Email domains can use newer TLDs absent from linkify's bundled list.
-      const email = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(remaining);
+      const email =
+        /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/i.exec(
+          remaining
+        );
       const match =
         email && (!web || email.index < web.index)
           ? {

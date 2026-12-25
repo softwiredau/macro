@@ -274,7 +274,7 @@ function buildBookingUrl(profileId: string, slug?: string): string | undefined {
   if (typeof window === 'undefined') return undefined;
   const hostname = window.location.hostname;
   const cleanHost =
-    hostname === 'localhost' ? 'dev.macro.com' : hostname.replace('www.', '');
+    hostname === 'localhost' ? 'dev.macro.com' : hostname.replace(/^www\./, '');
   const path = slug
     ? `/app/book/${encodeURIComponent(profileId)}/${encodeURIComponent(slug)}`
     : `/app/book/${encodeURIComponent(profileId)}`;

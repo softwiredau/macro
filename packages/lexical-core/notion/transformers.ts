@@ -83,11 +83,23 @@ function attributes(raw: string | undefined): Attributes {
 }
 
 function isWebUrl(value: string | undefined): value is string {
-  return value?.startsWith('https://') || value?.startsWith('http://') || false;
+  if (!value) return false;
+  try {
+    const protocol = new URL(value).protocol;
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 function withoutTags(value: string): string {
-  return value.replace(/<[^>]+>/g, '').trim();
+  let previous = '';
+  let current = value;
+  while (current !== previous) {
+    previous = current;
+    current = current.replace(/<[^>]+>/g, '');
+  }
+  return current.trim();
 }
 
 /** Replace `node` with a link to `url` labelled `label`, or with the label alone when `url` isn't a web link. */

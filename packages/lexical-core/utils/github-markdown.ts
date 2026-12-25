@@ -140,8 +140,13 @@ function pairedTag(
 }
 
 function convertHtml(prose: string, saved: string[]): string {
-  let text = prose
-    .replace(/<!--[\s\S]*?-->/g, '')
+  let text = prose;
+  let previous = '';
+  while (text !== previous) {
+    previous = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, '');
+  }
+  text = text
     .replace(/<img(\s[^>]*)?\/?>/gi, (_tag, attributes: string | undefined) =>
       imageTag(attributes ?? '')
     )

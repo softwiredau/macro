@@ -7,9 +7,9 @@ Nix dev shell, so start the harness inside `nix develop`.
 
 | Server | What it reaches |
 | --- | --- |
-| `chrome-devtools` | The local agent browser on `127.0.0.1:9222`; see [running locally](running-locally.md#tracing-logs-and-the-debug-browser). |
+| `chrome-devtools` | The local agent browser on `127.0.0.1:9222`; see [running locally](running-locally.md#tracing-logs-and-the-debug-browser). The npm package is pinned; usage statistics and CrUX lookups are off. |
 | `goalert` | Production GoAlert at `https://oncall.macro-internal.com`: alerts, services, on-call, schedules. |
-| `grafana` | The local LGTM Grafana on `localhost:3001`. |
+| `grafana` | The local LGTM Grafana on port `3001`, reached from the container as `host.docker.internal`. The image is digest-pinned and write tools are disabled. |
 | `macro`, `posthog`, `datadog` | Hosted servers that sign in with OAuth. `macro` is Claude Code only, `datadog` opencode only. |
 
 ## GoAlert

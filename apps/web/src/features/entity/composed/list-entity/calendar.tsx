@@ -71,16 +71,10 @@ function formatTimeOfDay(time: CalendarEventEntityTime | undefined): string {
 /** Plain-text preview of a description that may carry HTML from the source. */
 function descriptionPreview(raw: string | undefined): string {
   if (!raw) return '';
-  return raw
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&quot;/gi, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
+  // Parse as HTML so tags and entities are decoded by the browser, rather
+  // than by a hand-written unescape that can turn `&amp;lt;` into `<`.
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
 /** The organizer resolved to a Macro user (id) when their email is one, else

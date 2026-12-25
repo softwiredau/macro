@@ -35,11 +35,17 @@ export type Invoked =
 	| { readonly kind: "failed"; readonly error: string };
 
 /** The script that calls `name` with a context of whatever type it takes, and `raw` as its input. */
+const jsLiteral = (value: unknown): string =>
+	JSON.stringify(value).replace(
+		/[<>\u2028\u2029]/g,
+		(ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
+
 const calling = (file: string, name: string, raw: unknown): string =>
 	[
-		`import { ${name} as called } from ${JSON.stringify(file)};`,
+		`import { ${name} as called } from ${jsLiteral(file)};`,
 		"",
-		`export const main = (context: Parameters<typeof called>[0]) => called(context${raw === undefined ? "" : `, ${JSON.stringify(raw)}`});`,
+		`export const main = (context: Parameters<typeof called>[0]) => called(context${raw === undefined ? "" : `, ${jsLiteral(raw)}`});`,
 	].join("\n");
 
 export const invoke = async (

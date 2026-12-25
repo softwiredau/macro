@@ -400,8 +400,8 @@ function $isEmpty() {
 
 function trimTextNode(textNode: TextNode, leading: boolean, trailing: boolean) {
   let text = textNode.getTextContent();
-  if (leading) text = text.replace(/^\s+/, '');
-  if (trailing) text = text.replace(/\s+$/, '');
+  if (leading) text = text.trimStart();
+  if (trailing) text = text.trimEnd();
   if (text !== textNode.getTextContent()) {
     textNode.setTextContent(text);
   }

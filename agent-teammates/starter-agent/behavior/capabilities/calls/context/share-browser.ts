@@ -66,11 +66,17 @@ const mostPageText = 4096;
 const scrollAt = { x: 600, y: 400, distance: 500 } as const;
 
 /** Runs in the page. Never types into, or on a page with, a password field: what the agent types is on everyone's screen. */
+const jsLiteral = (value: unknown): string =>
+	JSON.stringify(value).replace(
+		/[<>\u2028\u2029]/g,
+		(ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
+
 const typeScript = (selector: string | undefined, text: string): string =>
-	`(() => { if (document.querySelector('input[type=password],iframe') || [...document.querySelectorAll('*')].some(x => x.shadowRoot?.querySelector('input[type=password]'))) throw Error('password-field'); const e = ${JSON.stringify(selector)} ? document.querySelector(${JSON.stringify(selector)}) : document.activeElement; if (!e || e.type === 'password') throw Error('password-field'); e.focus(); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event('input',{bubbles:true})); return ''; })()`;
+	`(() => { if (document.querySelector('input[type=password],iframe') || [...document.querySelectorAll('*')].some(x => x.shadowRoot?.querySelector('input[type=password]'))) throw Error('password-field'); const e = ${jsLiteral(selector)} ? document.querySelector(${jsLiteral(selector)}) : document.activeElement; if (!e || e.type === 'password') throw Error('password-field'); e.focus(); e.value = ${jsLiteral(text)}; e.dispatchEvent(new Event('input',{bubbles:true})); return ''; })()`;
 
 const clickScript = (selector: string | undefined, text: string): string =>
-	`(() => { const e = ${JSON.stringify(selector)} ? document.querySelector(${JSON.stringify(selector)}) : [...document.querySelectorAll('a,button,[role=button]')].find(x => x.innerText?.trim() === ${JSON.stringify(text)}); if (!e) throw Error('not-found'); e.click(); return ''; })()`;
+	`(() => { const e = ${jsLiteral(selector)} ? document.querySelector(${jsLiteral(selector)}) : [...document.querySelectorAll('a,button,[role=button]')].find(x => x.innerText?.trim() === ${jsLiteral(text)}); if (!e) throw Error('not-found'); e.click(); return ''; })()`;
 
 const readScript = `(document.body?.innerText ?? "").slice(0,${mostPageText})`;
 

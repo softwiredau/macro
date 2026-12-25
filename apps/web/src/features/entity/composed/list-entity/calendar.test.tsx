@@ -1,7 +1,7 @@
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import type { CalendarEventEntity } from '../../types/entity';
-import { CalendarEventWhen } from './calendar';
+import { CalendarEventWhen, CalendarWideContent } from './calendar';
 
 vi.mock('@core/user', () => ({
   emailToMacroId: (email: string) =>
@@ -12,7 +12,11 @@ vi.mock('@core/user', () => ({
       : id.replace(/^macro\|/, ''),
 }));
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
-vi.mock('../../entity', () => ({ Entity: {} }));
+vi.mock('../../entity', () => ({
+  Entity: {
+    Title: (props: { entity: { name: string } }) => props.entity.name,
+  },
+}));
 
 function event(
   organizer: CalendarEventEntity['organizer']
@@ -64,5 +68,24 @@ describe('CalendarEventWhen organizer', () => {
     ));
 
     expect(screen.getByText('someone@example.com')).toBeTruthy();
+  });
+});
+
+describe('CalendarWideContent description preview', () => {
+  it('shows HTML descriptions as plain text and does not double-unescape entities', () => {
+    render(() => (
+      <CalendarWideContent
+        entity={{
+          ...event({ name: 'Jacob Beckerman' }),
+          description:
+            '<p>Bring <b>notes</b> about &amp;lt;script&amp;gt; and Tom &amp; Jerry</p>',
+        }}
+      />
+    ));
+
+    expect(
+      screen.getByText('Bring notes about &lt;script&gt; and Tom & Jerry')
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Bring notes about <');
   });
 });

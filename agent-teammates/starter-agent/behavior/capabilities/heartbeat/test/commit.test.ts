@@ -324,4 +324,8 @@ test("a GitHub remote's URL names its repository; anything else doesn't", () => 
 	);
 	expect(githubRepo(`git@${"github.com"}:example/agent`)).toBe("example/agent");
 	expect(githubRepo("/tmp/remote.git")).toBeUndefined();
+	expect(githubRepo("https://notgithub.com/example/agent.git")).toBeUndefined();
+	expect(
+		githubRepo("https://evil.example/github.com/example/agent.git"),
+	).toBeUndefined();
 });

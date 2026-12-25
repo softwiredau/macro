@@ -4,9 +4,11 @@
       "command": "bunx",
       "args": [
         "-y",
-        "chrome-devtools-mcp@latest",
+        "chrome-devtools-mcp@1.17.0",
         "--browser-url",
-        "http://127.0.0.1:9222"
+        "http://127.0.0.1:9222",
+        "--no-usage-statistics",
+        "--no-performance-crux"
       ]
     },
     "goalert": {
@@ -18,13 +20,14 @@
         "run",
         "--rm",
         "-i",
-        "--network",
-        "host",
+        "--add-host",
+        "host.docker.internal:host-gateway",
         "-e",
-        "GRAFANA_URL=http://localhost:3001",
-        "mcp/grafana",
+        "GRAFANA_URL=http://host.docker.internal:3001",
+        "mcp/grafana@sha256:9362bcf6aa0e44e61f645b905cec03fb346a946a34a4dafecd7f3e28d3724014",
         "-t",
-        "stdio"
+        "stdio",
+        "--disable-write"
       ]
     },
     "posthog": {

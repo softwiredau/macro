@@ -143,9 +143,27 @@ export function linkAction(
   return safeUrl(link) ? { kind: 'open', url: link } : { kind: 'none' };
 }
 
+const OPENABLE_PROTOCOLS = new Set([
+  'http:',
+  'https:',
+  'mailto:',
+  'tel:',
+  'ftp:',
+]);
+
 /** Whether a link may be opened from the app (no `javascript:` and kin). */
 export function safeUrl(url: string): boolean {
-  return /^(https?:|mailto:|tel:|ftp:)/i.test(url.trim());
+  // Browsers ignore ASCII tabs and newlines inside a scheme, so strip them
+  // before parsing. A prefix check would also treat `https:javascript:` as
+  // openable and miss encoded schemes.
+  const compact = Array.from(url)
+    .filter((char) => char.charCodeAt(0) > 0x20)
+    .join('');
+  try {
+    return OPENABLE_PROTOCOLS.has(new URL(compact).protocol);
+  } catch {
+    return false;
+  }
 }
 
 /** The link region (earlier wins) under slide point `(x, y)`. */
